@@ -2,17 +2,7 @@ import streamlit as st
 import pandas as pd
 from datetime import date, timedelta
 
-from mocks.assinaturas_mock import (
-    listar_assinaturas,
-    criar_assinatura,
-    atualizar_assinatura,
-    encerrar_assinatura,
-    excluir_assinatura,
-    listar_planos
-)
-
-from mocks.usuarios_mock import listar_usuarios
-
+from api.api_client import fazer_requisicao, ErroAPI
 
 STATUS = {
     "Ativa": "ativa",
@@ -101,17 +91,32 @@ def mostrar_assinaturas():
     
     # Carregamento dos dados
     
-    try:
-        assinaturas = listar_assinaturas()
-        usuarios = listar_usuarios()
-        planos = listar_planos()
+    token = st.session_state.get("token")
+    usuario_logado = st.session_state.get("usuario", {})
 
-    except ValueError as e:
-        st.error(str(e))
+    if usuario_logado.get("papel") != "admin":
+        st.error("Acesso permitido somente para administradores.")
         return
 
-    except Exception as e:
-        st.error(f"Erro ao carregar assinaturas: {e}")
+    try:
+        assinaturas = fazer_requisicao(
+            "GET", "/assinaturas", token=token
+        )
+
+        usuarios = fazer_requisicao(
+            "GET", "/usuarios", token=token
+        )
+
+        planos = fazer_requisicao(
+            "GET", "/planos", token=token
+        )
+
+    except ErroAPI as erro:
+        st.error(f"Erro ao carregar assinaturas: {erro}")
+        return
+
+    except Exception as erro:
+        st.error(f"Erro inesperado ao carregar assinaturas: {erro}")
         return
 
     
@@ -182,18 +187,29 @@ def mostrar_assinaturas():
         status_db = STATUS.get(filtro_status)
 
         try:
-            assinaturas_filtradas = listar_assinaturas(
-                status=status_db
+            endpoint = "/assinaturas"
+
+            if status_db:
+                endpoint += f"?status={status_db}"
+
+            assinaturas_filtradas = fazer_requisicao(
+                "GET",
+                endpoint,
+                token=token
             )
 
             if pesquisa.strip():
                 assinaturas_filtradas = [
                     a for a in assinaturas_filtradas
-                    if pesquisa.lower() in a["usuario"].lower()
+                    if pesquisa.lower() in (a.get("usuario") or "").lower()
                 ]
 
-        except Exception as e:
-            st.error(f"Erro ao consultar assinaturas: {e}")
+        except ErroAPI as erro:
+            st.error(f"Erro ao consultar assinaturas: {erro}")
+            return
+
+        except Exception as erro:
+            st.error(f"Erro inesperado ao consultar assinaturas: {erro}")
             return
 
         if assinaturas_filtradas:
@@ -380,18 +396,26 @@ def mostrar_assinaturas():
 
                     else:
                         try:
-                            criar_assinatura(
-                                id_usuario=opcoes_usuarios[usuario_selecionado],
-                                id_plano=id_plano_novo,
-                                data_inicio=data_inicio,
-                                data_termino=termino,
-                                status=status_db_novo,
-                                valor=None
+                            fazer_requisicao(
+                                "POST",
+                                "/assinaturas",
+                                token=token,
+                                dados={
+                                    "id_usuario": opcoes_usuarios[usuario_selecionado],
+                                    "id_plano": id_plano_novo,
+                                    "data_inicio": data_inicio.isoformat(),
+                                    "data_termino": (
+                                        termino.isoformat() if termino else None
+                                    ),
+                                    "status": status_db_novo,
+                                    "valor": float(dados_plano_novo["valor"])
+                                }
                             )
 
                             st.success("Assinatura cadastrada com sucesso!")
                             st.rerun()
-
+                        except ErroAPI as erro:
+                            st.error(str(erro))
                         except ValueError as e:
                             st.error(str(e))
 
@@ -482,19 +506,27 @@ def mostrar_assinaturas():
                     if salvar:
 
                         try:
-                            atualizar_assinatura(
-                                id_assinatura=id_selecionado,
-                                id_usuario=opcoes_usuarios[usuario_editado],
-                                id_plano=id_plano_editado,
-                                data_inicio=inicio_editado,
-                                data_termino=assinatura["data_termino"],
-                                status=assinatura["status"],
-                                valor=valor_editado
+                            fazer_requisicao(
+                                "PUT",
+                                f"/assinaturas/{id_selecionado}",
+                                token=token,
+                                dados={
+                                    "id_usuario": opcoes_usuarios[usuario_editado],
+                                    "id_plano": id_plano_editado,
+                                    "data_inicio": inicio_editado.isoformat(),
+                                    "data_termino": (
+                                        pd.to_datetime(assinatura["data_termino"]).date().isoformat()
+                                        if assinatura["data_termino"] else None
+                                    ),
+                                    "status": assinatura["status"],
+                                    "valor": valor_editado
+                                }
                             )
 
                             st.success("Assinatura atualizada com sucesso!")
                             st.rerun()
-
+                        except ErroAPI as erro:
+                            st.error(str(erro))
                         except ValueError as e:
                             st.error(str(e))
 
@@ -539,10 +571,8 @@ def mostrar_assinaturas():
                     col1, col2 = st.columns(2, gap="medium")
 
                     with col1:
-                        novo_status = st.selectbox(
-                            "Motivo do encerramento",
-                            ["Cancelada", "Expirada"]
-                        )
+                        st.caption("Status após o encerramento")
+                        st.info("Cancelada")
 
                     with col2:
                         data_encerramento = st.date_input(
@@ -561,15 +591,19 @@ def mostrar_assinaturas():
                     if encerrar:
 
                         try:
-                            encerrar_assinatura(
-                                id_assinatura=id_ativa,
-                                data_termino=data_encerramento,
-                                status=STATUS[novo_status]
+                            fazer_requisicao(
+                                "PATCH",
+                                f"/assinaturas/{id_ativa}/cancelar",
+                                token=token,
+                                dados={
+                                    "data_termino": data_encerramento.isoformat()
+                                }
                             )
 
                             st.success("Assinatura encerrada com sucesso!")
                             st.rerun()
-
+                        except ErroAPI as erro:
+                            st.error(str(erro))
                         except ValueError as e:
                             st.error(str(e))
 
@@ -582,55 +616,23 @@ def mostrar_assinaturas():
     # ========================================================
     # EXCLUSÃO
     # ========================================================
+    # ========================================================
+# EXCLUSÃO — PENDENTE NO BACKEND
+# ========================================================
     with aba_exclusao:
 
-        if assinaturas:
+        with st.container(border=True):
 
-            with st.container(border=True):
+            st.markdown("**Excluir assinatura**")
 
-                st.markdown("**Excluir assinatura**")
+            st.info(
+                "A exclusão de assinaturas está temporariamente "
+                "indisponível. A funcionalidade será liberada "
+                "quando a API disponibilizar o endpoint correspondente."
+            )
 
-                st.warning(
-                    "Esta ação não pode ser desfeita.",
-                    icon="⚠️"
-                )
-
-                assinatura_excluir = st.selectbox(
-                    "Selecione a assinatura para excluir",
-                    list(opcoes_assinaturas.keys()),
-                    key="excluir_assinatura"
-                )
-
-                id_excluir = opcoes_assinaturas[assinatura_excluir]
-
-                confirmar = st.checkbox(
-                    "Confirmo que desejo excluir esta assinatura.",
-                    key="confirmar_exclusao_assinatura"
-                )
-
-                if st.button(
-                    "Excluir assinatura",
-                    use_container_width=True,
-                    type="primary"
-                ):
-
-                    if confirmar:
-                        try:
-                            excluir_assinatura(id_excluir)
-
-                            st.success("Assinatura excluída com sucesso!")
-                            st.rerun()
-
-                        except ValueError as e:
-                            st.error(str(e))
-
-                        except Exception as e:
-                            st.error(f"Erro ao excluir assinatura: {e}")
-
-                    else:
-                        st.warning(
-                            "Marque a confirmação antes de excluir."
-                        )
-
-        else:
-            st.info("Não existem assinaturas para excluir.")
+            st.button(
+                "Excluir assinatura",
+                use_container_width=True,
+                disabled=True
+            )

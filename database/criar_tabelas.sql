@@ -4,6 +4,7 @@
 -- Execute apenas em um banco novo ou cuja estrutura ja seja compativel.
 
 USE streaming_db;
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS usuario (
     id_usuario INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -244,3 +245,65 @@ VALUES
     ('Documentário'),
     ('Musical')
 ON DUPLICATE KEY UPDATE id_genero = id_genero;
+
+
+-- =====================================================
+-- USUARIOS PADRAO PARA DESENVOLVIMENTO
+-- =====================================================
+
+-- Cria o administrador somente se ele ainda nao existir.
+INSERT INTO usuario (nome, email, senha_hash, papel)
+SELECT
+    'Administrador',
+    'admin@streamhub.com',
+    '$2b$12$iGbB5yOiH9fTLBxfL6YLkubMXWwIbPhQUuLEDRUIyjd4wNe5k5OX6',
+    'admin'
+FROM DUAL
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM usuario
+    WHERE email = 'admin@streamhub.com'
+);
+
+-- Cria o usuario comum somente se ele ainda nao existir.
+INSERT INTO usuario (nome, email, senha_hash, papel)
+SELECT
+    'Usuario Teste',
+    'usuario@streamhub.com',
+    '$2b$12$SShHiFHBn4lD2wdACxpSzOm0u47Cz293TpJMSPhlxr1NhsuW..dba',
+    'usuario'
+FROM DUAL
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM usuario
+    WHERE email = 'usuario@streamhub.com'
+);
+
+-- Cria a assinatura inicial no plano Basico (ID 1),
+-- somente para essas contas que ainda nao possuem assinatura.
+INSERT INTO assinatura (
+    id_usuario,
+    id_plano,
+    valor,
+    data_inicio,
+    data_termino,
+    status
+)
+SELECT
+    u.id_usuario,
+    p.id_plano,
+    p.valor,
+    CURRENT_DATE,
+    NULL,
+    'ativa'
+FROM usuario u
+INNER JOIN plano p ON p.id_plano = 1
+WHERE u.email IN (
+    'admin@streamhub.com',
+    'usuario@streamhub.com'
+)
+AND NOT EXISTS (
+    SELECT 1
+    FROM assinatura a
+    WHERE a.id_usuario = u.id_usuario
+);

@@ -1,19 +1,8 @@
 import streamlit as st
 import pandas as pd
+from urllib.parse import urlencode
 
-from mocks.catalogo_mock import (
-    listar_catalogo,
-    obter_conteudo,
-    criar_conteudo,
-    atualizar_conteudo,
-    excluir_conteudo,
-    listar_generos,
-    listar_episodios,
-    obter_episodio,
-    criar_episodio,
-    atualizar_episodio,
-    excluir_episodio
-)
+from api.api_client import fazer_requisicao, ErroAPI
 
 
 
@@ -61,7 +50,7 @@ def titulo_secao(titulo, subtitulo):
 
 # PÁGINA
 
-def mostrar_catalogo_usuario(generos, conteudos):
+def mostrar_catalogo_usuario(generos, conteudos, token):
     cabecalho_pagina(
         "STREAMHUB",
         "Catálogo",
@@ -103,16 +92,37 @@ def mostrar_catalogo_usuario(generos, conteudos):
         "Série": "serie"
     }[tipo_filtro]
 
-    filtrados = listar_catalogo(
-        busca=busca,
-        tipo=tipo_db
-    )
+    parametros = {}
+
+    if busca.strip():
+        parametros["busca"] = busca.strip()
+
+    if tipo_db:
+        parametros["tipo"] = tipo_db
 
     if genero_filtro != "Todos":
-        filtrados = [
-            c for c in filtrados
-            if genero_filtro in c.get("generos", [])
-        ]
+        id_genero = next(
+            g["id_genero"]
+            for g in generos
+            if g["nome"] == genero_filtro
+        )
+        parametros["id_genero"] = id_genero
+
+    endpoint = "/conteudos"
+
+    if parametros:
+        endpoint += f"?{urlencode(parametros)}"
+
+    try:
+        filtrados = fazer_requisicao(
+            "GET",
+            endpoint,
+            token=token
+        )
+
+    except ErroAPI as e:
+        st.error(f"Erro ao consultar catálogo: {e}")
+        return
 
     st.write("")
 
@@ -180,7 +190,16 @@ def mostrar_catalogo_usuario(generos, conteudos):
     )
 
     id_serie = opcoes_series[serie_selecionada]
-    episodios = listar_episodios(id_serie)
+    try:
+        episodios = fazer_requisicao(
+            "GET",
+            f"/conteudos/{id_serie}/episodios",
+            token=token
+        )
+
+    except ErroAPI as e:
+        st.error(f"Erro ao consultar episódios: {e}")
+        return
 
     if episodios:
         df_ep = pd.DataFrame(episodios)
@@ -204,16 +223,27 @@ def mostrar_catalogo_usuario(generos, conteudos):
 
 def mostrar_catalogo(papel="admin"):
 
-    try:
-        generos = listar_generos()
-        conteudos = listar_catalogo()
+    token = st.session_state.get("token")
 
-    except Exception as e:
+    try:
+        generos = fazer_requisicao(
+            "GET",
+            "/generos",
+            token=token
+        )
+
+        conteudos = fazer_requisicao(
+            "GET",
+            "/conteudos",
+            token=token
+        )
+
+    except ErroAPI as e:
         st.error(f"Erro ao carregar o catálogo: {e}")
         return
 
     if papel != "admin":
-        mostrar_catalogo_usuario(generos, conteudos)
+        mostrar_catalogo_usuario(generos, conteudos, token)
         return
 
     cabecalho_pagina(
@@ -314,13 +344,27 @@ def mostrar_catalogo(papel="admin"):
                 "Série": "serie"
             }[tipo_filtro]
 
+            parametros = {}
+
+            if busca.strip():
+                parametros["busca"] = busca.strip()
+
+            if tipo_db:
+                parametros["tipo"] = tipo_db
+
+            endpoint = "/conteudos"
+
+            if parametros:
+                endpoint += f"?{urlencode(parametros)}"
+
             try:
-                filtrados = listar_catalogo(
-                    busca=busca,
-                    tipo=tipo_db
+                filtrados = fazer_requisicao(
+                    "GET",
+                    endpoint,
+                    token=token
                 )
 
-            except Exception as e:
+            except ErroAPI as e:
                 st.error(f"Erro ao consultar conteúdos: {e}")
                 return
 
@@ -443,12 +487,17 @@ def mostrar_catalogo(papel="admin"):
                                     for nome in generos_selecionados
                                 ]
 
-                                criar_conteudo(
-                                    titulo=titulo,
-                                    tipo="filme" if tipo == "Filme" else "serie",
-                                    ano_lancamento=int(ano),
-                                    duracao_minutos=int(duracao) if duracao > 0 else None,
-                                    ids_generos=ids
+                                fazer_requisicao(
+                                    "POST",
+                                    "/conteudos",
+                                    token=token,
+                                    dados={
+                                        "titulo": titulo.strip(),
+                                        "tipo": "filme" if tipo == "Filme" else "serie",
+                                        "ano_lancamento": int(ano),
+                                        "duracao_minutos": int(duracao) if duracao > 0 else None,
+                                        "ids_generos": ids
+                                    }
                                 )
 
                                 st.success("Conteúdo cadastrado com sucesso!")
@@ -475,7 +524,17 @@ def mostrar_catalogo(papel="admin"):
                     )
 
                     id_editar = opcoes[selecionado]
-                    conteudo = obter_conteudo(id_editar)
+
+                    try:
+                        conteudo = fazer_requisicao(
+                            "GET",
+                            f"/conteudos/{id_editar}",
+                            token=token
+                        )
+
+                    except ErroAPI as e:
+                        st.error(f"Erro ao carregar conteúdo: {e}")
+                        return
 
                     tipo_atual = conteudo["tipo"]
                     duracao_atual = conteudo["duracao_minutos"] or 0
@@ -546,13 +605,17 @@ def mostrar_catalogo(papel="admin"):
                                         for nome in novos_generos
                                     ]
 
-                                    atualizar_conteudo(
-                                        id_conteudo=id_editar,
-                                        titulo=novo_titulo,
-                                        tipo="filme" if novo_tipo == "Filme" else "serie",
-                                        ano_lancamento=int(novo_ano),
-                                        duracao_minutos=int(nova_duracao) if nova_duracao > 0 else None,
-                                        ids_generos=ids
+                                    fazer_requisicao(
+                                        "PUT",
+                                        f"/conteudos/{id_editar}",
+                                        token=token,
+                                        dados={
+                                            "titulo": novo_titulo.strip(),
+                                            "tipo": "filme" if novo_tipo == "Filme" else "serie",
+                                            "ano_lancamento": int(novo_ano),
+                                            "duracao_minutos": int(nova_duracao) if nova_duracao > 0 else None,
+                                            "ids_generos": ids
+                                        }
                                     )
 
                                     st.success("Conteúdo atualizado com sucesso!")
@@ -601,7 +664,11 @@ def mostrar_catalogo(papel="admin"):
 
                         if confirmar:
                             try:
-                                excluir_conteudo(id_excluir)
+                                fazer_requisicao(
+                                    "DELETE",
+                                    f"/conteudos/{id_excluir}",
+                                    token=token
+                                )
 
                                 st.success("Conteúdo excluído com sucesso!")
                                 st.rerun()
@@ -653,9 +720,13 @@ def mostrar_catalogo(papel="admin"):
                 id_serie = opcoes_series[serie_selecionada]
 
                 try:
-                    episodios = listar_episodios(id_serie)
+                    episodios = fazer_requisicao(
+                        "GET",
+                        f"/conteudos/{id_serie}/episodios",
+                        token=token
+                    )
 
-                except Exception as e:
+                except ErroAPI as e:
                     st.error(f"Erro ao carregar episódios: {e}")
                     return
 
@@ -765,12 +836,16 @@ def mostrar_catalogo(papel="admin"):
 
                             else:
                                 try:
-                                    criar_episodio(
-                                        id_serie=id_serie,
-                                        titulo=titulo_ep,
-                                        temporada=int(temporada),
-                                        numero=int(numero),
-                                        duracao_minutos=int(duracao_ep)
+                                    fazer_requisicao(
+                                        "POST",
+                                        f"/conteudos/{id_serie}/episodios",
+                                        token=token,
+                                        dados={
+                                            "titulo": titulo_ep.strip(),
+                                            "temporada": int(temporada),
+                                            "episodio": int(numero),
+                                            "duracao_minutos": int(duracao_ep)
+                                        }
                                     )
 
                                     st.success("Episódio cadastrado com sucesso!")
@@ -784,131 +859,17 @@ def mostrar_catalogo(papel="admin"):
             # 
             with aba_edit_ep:
 
-                if episodios:
-
-                    with st.container(border=True):
-
-                        st.markdown("**Editar episódio**")
-
-                        ep_selecionado = st.selectbox(
-                            "Selecione o episódio para editar",
-                            list(opcoes_episodios.keys()),
-                            key="episodio_editar"
-                        )
-
-                        id_ep_editar = opcoes_episodios[ep_selecionado]
-                        episodio_atual = obter_episodio(id_ep_editar)
-
-                        with st.form("form_edicao_episodio", border=False):
-
-                            novo_titulo_ep = st.text_input(
-                                "Título do episódio",
-                                value=episodio_atual["titulo"]
-                            )
-
-                            col_temp, col_num, col_dur = st.columns(3, gap="medium")
-
-                            with col_temp:
-                                nova_temporada = st.number_input(
-                                    "Temporada",
-                                    min_value=1,
-                                    value=int(episodio_atual["temporada"]),
-                                    step=1
-                                )
-
-                            with col_num:
-                                novo_numero = st.number_input(
-                                    "Número do episódio",
-                                    min_value=1,
-                                    value=int(episodio_atual["episodio"]),
-                                    step=1
-                                )
-
-                            with col_dur:
-                                nova_duracao_ep = st.number_input(
-                                    "Duração em minutos",
-                                    min_value=1,
-                                    value=int(episodio_atual["duracao_minutos"]),
-                                    step=1
-                                )
-
-                            salvar_ep = st.form_submit_button(
-                                "Salvar alterações do episódio",
-                                use_container_width=True,
-                                type="primary"
-                            )
-
-                            if salvar_ep:
-
-                                if not novo_titulo_ep.strip():
-                                    st.error("Informe o título do episódio.")
-
-                                else:
-                                    try:
-                                        atualizar_episodio(
-                                            id_episodio=id_ep_editar,
-                                            titulo=novo_titulo_ep,
-                                            temporada=int(nova_temporada),
-                                            numero=int(novo_numero),
-                                            duracao_minutos=int(nova_duracao_ep)
-                                        )
-
-                                        st.success("Episódio atualizado com sucesso!")
-                                        st.rerun()
-
-                                    except Exception as e:
-                                        st.error(f"Erro ao atualizar episódio: {e}")
-
-                else:
-                    st.info("Cadastre um episódio para habilitar a edição.")
+                st.info(
+                    "A edição de episódios estará disponível "
+                    "quando a API implementar o endpoint correspondente."
+                )
 
             # 
             # Exclusão de episódio
             # 
             with aba_exc_ep:
 
-                if episodios:
-
-                    with st.container(border=True):
-
-                        st.markdown("**Excluir episódio**")
-
-                        st.warning(
-                            "Esta ação não pode ser desfeita.",
-                            icon="⚠️"
-                        )
-
-                        ep_excluir = st.selectbox(
-                            "Selecione o episódio que deseja excluir",
-                            list(opcoes_episodios.keys()),
-                            key="episodio_excluir"
-                        )
-
-                        id_ep_excluir = opcoes_episodios[ep_excluir]
-
-                        confirmar_ep = st.checkbox(
-                            "Confirmo que desejo excluir este episódio.",
-                            key="confirmar_exclusao_episodio"
-                        )
-
-                        if st.button(
-                            "Excluir episódio",
-                            use_container_width=True,
-                            type="primary"
-                        ):
-
-                            if confirmar_ep:
-                                try:
-                                    excluir_episodio(id_ep_excluir)
-
-                                    st.success("Episódio excluído com sucesso!")
-                                    st.rerun()
-
-                                except Exception as e:
-                                    st.error(f"Erro ao excluir episódio: {e}")
-
-                            else:
-                                st.warning("Confirme a exclusão antes de continuar.")
-
-                else:
-                    st.info("Não existem episódios para excluir.")
+                st.info(
+                    "A exclusão de episódios estará disponível "
+                    "quando a API implementar o endpoint correspondente."
+                )

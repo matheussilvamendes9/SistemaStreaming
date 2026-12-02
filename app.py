@@ -8,8 +8,9 @@ from components.catalogo import mostrar_catalogo
 from components.assinaturas import mostrar_assinaturas
 from components.historico import mostrar_historico
 
-from services.indicadores_service import obter_indicadores
-from database.erros import ErroAplicacao
+from api.api_client import fazer_requisicao, ErroAPI
+
+
 
 
 
@@ -360,22 +361,43 @@ hr {{
 </style>
 """, unsafe_allow_html=True)
 
+
 # ----------------------------------------------------
 # AUTENTICAÇÃO
 # ----------------------------------------------------
 
-# Verifica se existe uma sessão autenticada.
-if not st.session_state.get("autenticado", False):
+token = st.session_state.get("token")
+
+if not token:
+    st.session_state.clear()
     mostrar_login()
     st.stop()
 
-# Recupera os dados do usuário autenticado.
-usuario_atual = st.session_state.get("usuario")
+try:
+    usuario_atual = fazer_requisicao(
+        metodo="GET",
+        endpoint="/auth/me",
+        token=token
+    )
 
-# Proteção contra sessões inconsistentes.
-if not usuario_atual:
-    st.session_state.clear()
-    st.rerun()
+    st.session_state["usuario"] = usuario_atual
+    st.session_state["autenticado"] = True
+
+except ErroAPI as erro:
+
+    if erro.status_code == 401:
+        st.session_state.clear()
+        st.warning("Sua sessão expirou. Faça login novamente.")
+        mostrar_login()
+        st.stop()
+
+    st.error(str(erro))
+    st.stop()
+
+except Exception as erro:
+    st.error(f"Erro ao validar sua sessão: {erro}")
+    st.stop()
+
 
 # FUNÇÕES AUXILIARES DE INTERFACE
 
@@ -496,7 +518,11 @@ if pagina == "Visão geral":
 
     try:
 
-        indicadores = obter_indicadores()
+        indicadores = fazer_requisicao(
+            "GET",
+            "/indicadores",
+            token=st.session_state.get("token")
+        )
 
         total_conteudos = (
             indicadores["total_filmes"]
@@ -639,7 +665,7 @@ if pagina == "Visão geral":
                 "Ainda não existem conteúdos cadastrados."
             )
 
-    except ErroAplicacao as e:
+    except ErroAPI as e:
 
         st.error(str(e))
 

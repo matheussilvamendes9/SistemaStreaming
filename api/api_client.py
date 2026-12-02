@@ -1,7 +1,27 @@
 
 import requests
+from threading import local
 
 API_URL = "http://localhost:8000/api/v1"
+
+# Mantém uma sessão HTTP por thread, permitindo reutilizar conexões.
+_estado = local()
+
+
+class ErroAPI(Exception):
+    """Erro retornado pela API, preservando o código HTTP."""
+
+    def __init__(self, mensagem, status_code=None):
+        super().__init__(mensagem)
+        self.status_code = status_code
+
+
+def obter_sessao():
+    """Obtém ou cria uma sessão HTTP persistente para a thread atual."""
+    if not hasattr(_estado, "sessao"):
+        _estado.sessao = requests.Session()
+
+    return _estado.sessao
 
 
 def fazer_requisicao(metodo, endpoint, token=None, dados=None):
@@ -17,7 +37,7 @@ def fazer_requisicao(metodo, endpoint, token=None, dados=None):
         headers["Authorization"] = f"Bearer {token}"
 
     try:
-        resposta = requests.request(
+        resposta = obter_sessao().request(
             method=metodo,
             url=url,
             headers=headers,
@@ -39,13 +59,13 @@ def fazer_requisicao(metodo, endpoint, token=None, dados=None):
         except ValueError:
             mensagem = "A API retornou uma resposta inválida."
 
-        raise Exception(mensagem)
+        raise ErroAPI(mensagem, resposta.status_code)
 
     except requests.exceptions.ConnectionError:
-        raise Exception("Não foi possível conectar à API do StreamHub.")
+        raise ErroAPI("Não foi possível conectar à API do StreamHub.")
 
     except requests.exceptions.Timeout:
-        raise Exception("A API demorou muito para responder.")
+        raise ErroAPI("A API demorou muito para responder.")
 
     except requests.exceptions.RequestException:
-        raise Exception("Ocorreu um erro na comunicação com a API.")
+        raise ErroAPI("Ocorreu um erro na comunicação com a API.")

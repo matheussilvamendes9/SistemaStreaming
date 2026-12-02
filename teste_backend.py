@@ -15,6 +15,7 @@ from services.indicadores_service import obter_indicadores
 from services.plano_service import criar_plano, excluir_plano, listar_planos
 from services.usuario_service import criar_usuario, excluir_usuario
 
+SENHA = "SenhaForte123!"
 falhas = []
 
 
@@ -34,14 +35,16 @@ def main():
     ids = {}
     try:
         print("1) Cadastros")
-        ids["usuario"] = criar_usuario("Usuario Teste", f"teste_{s}@example.com")
+        plano = listar_planos()[0]
+        # criar_usuario ja cria a assinatura inicial ativa (via criar_conta)
+        ids["usuario"] = criar_usuario("Usuario Teste", f"teste_{s}@example.com",
+                                       SENHA, plano["id_plano"])
         ids["genero"] = criar_genero(f"GeneroTeste{s}")
         ids["filme"] = criar_conteudo(f"Filme {s}", "filme", 2024, 120, [ids["genero"]])
         # serie: a duracao informada e ignorada (o banco exige NULL)
         ids["serie"] = criar_conteudo(f"Serie {s}", "serie", 2024, 999, [ids["genero"]])
         ids["episodio"] = criar_episodio(ids["serie"], "Piloto", 1, 1, 42)
-        plano = listar_planos()[0]
-        ids["assinatura"] = criar_assinatura(ids["usuario"], plano["id_plano"], date.today())
+        ids["assinatura"] = listar_assinaturas(ids["usuario"])[0]["id_assinatura"]
         print("  [OK] usuario, genero, filme, serie, episodio e assinatura criados")
 
         print("2) Historico")
@@ -62,9 +65,9 @@ def main():
         print("  Indicadores:", {k: v for k, v in ind.items() if k != "top_conteudos"})
 
         print("4) Validacoes e regras (todas devem dar erro)")
-        esperar_erro("nome vazio", lambda: criar_usuario("", "x@x.com"))
-        esperar_erro("e-mail invalido", lambda: criar_usuario("Bia", "email-invalido"))
-        esperar_erro("e-mail duplicado", lambda: criar_usuario("Outro", f"teste_{s}@example.com"))
+        esperar_erro("nome vazio", lambda: criar_usuario("", "x@x.com", SENHA, plano["id_plano"]))
+        esperar_erro("e-mail invalido", lambda: criar_usuario("Bia", "email-invalido", SENHA, plano["id_plano"]))
+        esperar_erro("e-mail duplicado", lambda: criar_usuario("Outro", f"teste_{s}@example.com", SENHA, plano["id_plano"]))
         esperar_erro("filme sem duracao", lambda: criar_conteudo("F", "filme", 2024))
         esperar_erro("segunda assinatura ativa",
                      lambda: criar_assinatura(ids["usuario"], plano["id_plano"], date.today()))

@@ -859,17 +859,127 @@ def mostrar_catalogo(papel="admin"):
             # 
             with aba_edit_ep:
 
-                st.info(
-                    "A edição de episódios estará disponível "
-                    "quando a API implementar o endpoint correspondente."
-                )
+                if not episodios:
+                    st.info("Esta série ainda não possui episódios.")
+
+                else:
+                    with st.container(border=True):
+
+                        st.markdown("**Editar episódio**")
+
+                        rotulo_edicao = st.selectbox(
+                            "Episódio",
+                            list(opcoes_episodios.keys()),
+                            key=f"sel_editar_ep_{id_serie}"
+                        )
+                        id_ep_edicao = opcoes_episodios[rotulo_edicao]
+                        ep_atual = next(
+                            e for e in episodios
+                            if e["id_episodio"] == id_ep_edicao
+                        )
+
+                        with st.form(
+                            f"form_edicao_episodio_{id_ep_edicao}",
+                            border=False
+                        ):
+
+                            novo_titulo = st.text_input(
+                                "Título do episódio",
+                                value=ep_atual["titulo"]
+                            )
+
+                            c1, c2, c3 = st.columns(3, gap="medium")
+
+                            with c1:
+                                nova_temp = st.number_input(
+                                    "Temporada", min_value=1, step=1,
+                                    value=int(ep_atual["temporada"])
+                                )
+                            with c2:
+                                novo_num = st.number_input(
+                                    "Número do episódio", min_value=1,
+                                    step=1, value=int(ep_atual["episodio"])
+                                )
+                            with c3:
+                                nova_dur = st.number_input(
+                                    "Duração em minutos", min_value=1,
+                                    step=1,
+                                    value=int(ep_atual["duracao_minutos"])
+                                )
+
+                            salvar_ep = st.form_submit_button(
+                                "Salvar alterações",
+                                use_container_width=True,
+                                type="primary"
+                            )
+
+                            if salvar_ep:
+                                if not novo_titulo.strip():
+                                    st.error("Informe o título do episódio.")
+                                else:
+                                    try:
+                                        fazer_requisicao(
+                                            "PUT",
+                                            f"/conteudos/{id_serie}"
+                                            f"/episodios/{id_ep_edicao}",
+                                            token=token,
+                                            dados={
+                                                "titulo": novo_titulo.strip(),
+                                                "temporada": int(nova_temp),
+                                                "episodio": int(novo_num),
+                                                "duracao_minutos": int(nova_dur)
+                                            }
+                                        )
+                                        st.success("Episódio atualizado com sucesso!")
+                                        st.rerun()
+                                    except Exception as e:
+                                        st.error(f"Erro ao atualizar episódio: {e}")
 
             # 
             # Exclusão de episódio
             # 
             with aba_exc_ep:
 
-                st.info(
-                    "A exclusão de episódios estará disponível "
-                    "quando a API implementar o endpoint correspondente."
-                )
+                if not episodios:
+                    st.info("Esta série ainda não possui episódios.")
+
+                else:
+                    with st.container(border=True):
+
+                        st.markdown("**Excluir episódio**")
+
+                        rotulo_exclusao = st.selectbox(
+                            "Episódio",
+                            list(opcoes_episodios.keys()),
+                            key=f"sel_excluir_ep_{id_serie}"
+                        )
+                        id_ep_exclusao = opcoes_episodios[rotulo_exclusao]
+
+                        st.warning(
+                            "Esta ação também apaga o histórico de "
+                            "reproduções deste episódio e não pode ser desfeita."
+                        )
+
+                        confirmar = st.checkbox(
+                            "Confirmo a exclusão deste episódio",
+                            key=f"conf_excluir_ep_{id_ep_exclusao}"
+                        )
+
+                        if st.button(
+                            "Excluir episódio",
+                            type="primary",
+                            use_container_width=True,
+                            disabled=not confirmar,
+                            key=f"btn_excluir_ep_{id_ep_exclusao}"
+                        ):
+                            try:
+                                fazer_requisicao(
+                                    "DELETE",
+                                    f"/conteudos/{id_serie}"
+                                    f"/episodios/{id_ep_exclusao}",
+                                    token=token
+                                )
+                                st.success("Episódio excluído com sucesso!")
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"Erro ao excluir episódio: {e}")

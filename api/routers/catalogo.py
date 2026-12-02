@@ -72,6 +72,32 @@ def criar_episodio(id_conteudo: int, dados: EpisodioIn,
         dados.duracao_minutos)
     return episodio_service.obter_episodio(id_episodio)
 
+def _episodio_ou_404(id_conteudo, id_episodio):
+    _conteudo_ou_404(id_conteudo)
+    episodio = episodio_service.obter_episodio(id_episodio)
+    if not episodio or episodio["id_serie"] != id_conteudo:
+        raise HTTPException(404, "Episódio não encontrado.")
+    return episodio
+
+
+@router_conteudos.put("/{id_conteudo}/episodios/{id_episodio}",
+                      response_model=EpisodioOut)
+def atualizar_episodio(id_conteudo: int, id_episodio: int, dados: EpisodioIn,
+                       _: dict = Depends(exigir_admin)):
+    _episodio_ou_404(id_conteudo, id_episodio)
+    episodio_service.atualizar_episodio(
+        id_episodio, dados.titulo, dados.temporada, dados.episodio,
+        dados.duracao_minutos)
+    return episodio_service.obter_episodio(id_episodio)
+
+
+@router_conteudos.delete("/{id_conteudo}/episodios/{id_episodio}",
+                         status_code=204, response_class=Response)
+def excluir_episodio(id_conteudo: int, id_episodio: int,
+                     _: dict = Depends(exigir_admin)):
+    _episodio_ou_404(id_conteudo, id_episodio)
+    episodio_service.excluir_episodio(id_episodio)
+    return Response(status_code=204)
 
 # ---------- gêneros ----------
 @router_generos.get("", response_model=list[GeneroOut])

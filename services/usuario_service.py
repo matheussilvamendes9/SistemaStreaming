@@ -1,9 +1,11 @@
-"""RF01 - CRUD de usuarios."""
+"""RF01 - CRUD de usuarios (senha e papel delegados ao auth_service)."""
 from database.connection import consultar, executar
 from database.erros import ErroAplicacao
-from services.validators import exigir_texto, validar_email
+from services import auth_service
+from services.validators import exigir_texto, validar_email, validar_opcao
 
-_COLUNAS = "id_usuario, nome, email, data_cadastro"
+# Nunca inclui senha_hash.
+_COLUNAS = "id_usuario, nome, email, papel, data_cadastro"
 
 
 def listar_usuarios(busca=None):
@@ -21,17 +23,28 @@ def obter_usuario(id_usuario):
     return r[0] if r else None
 
 
-def criar_usuario(nome, email):
-    nome = exigir_texto(nome, "nome", 100)
-    email = validar_email(email)
-    return executar("INSERT INTO usuario (nome, email) VALUES (%s, %s)", (nome, email))
+def criar_usuario(nome, email, senha, id_plano, papel="usuario"):
+    """Cria usuario + assinatura inicial (mesma transacao do cadastro)."""
+    return auth_service.criar_conta(nome, email, senha, papel, id_plano)
 
 
-def atualizar_usuario(id_usuario, nome, email):
-    nome = exigir_texto(nome, "nome", 100)
+def atualizar_usuario(id_usuario, nome, email, senha=None, papel=None):
+    """senha e papel so mudam se informados."""
+    if not obter_usuario(id_usuario):
+        raise ErroAplicacao("Usuario nao encontrado.")
+    nome = exigir_texto(nome, "nome", 120)
     email = validar_email(email)
+    if senha is not None:
+        auth_service.validar_senha(senha)
+    if papel is not None:
+        validar_opcao(papel, auth_service.PAPEIS, "papel")
+
     executar("UPDATE usuario SET nome = %s, email = %s WHERE id_usuario = %s",
              (nome, email, id_usuario))
+    if senha is not None:
+        auth_service.definir_senha(id_usuario, senha)
+    if papel is not None:
+        auth_service.definir_papel(id_usuario, papel)
 
 
 def excluir_usuario(id_usuario):

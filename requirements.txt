@@ -1,12 +1,26 @@
+# Frontend
 streamlit
+altair>=6.3.0
+
+# Banco de dados
 mysql-connector-python
+python-dotenv
+
+# Manipulacao e visualizacao de dados
 pandas
 plotly
-python-dotenv
+
+# Backend - API
 fastapi>=0.115
 uvicorn[standard]>=0.30
+
+# Autenticacao
 PyJWT>=2.8
 bcrypt>=4.1
-python-dotenv>=1.0
+
+# Comunicacao HTTP
 httpx>=0.27
+requests
+
+# Testes automatizados
 pytest>=8.0

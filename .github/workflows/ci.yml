@@ -7,11 +7,13 @@ on:
       - main
       - backend
       - frontend
+      - integracao
   pull_request:
     branches:
       - main
       - backend
       - frontend
+      - integracao
 
 jobs:
   testes:

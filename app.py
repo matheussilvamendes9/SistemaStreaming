@@ -2,11 +2,11 @@ import streamlit as st
 import pandas as pd
 import altair as alt
 
+from components.login import mostrar_login
 from components.usuarios import mostrar_usuarios
 from components.catalogo import mostrar_catalogo
 from components.assinaturas import mostrar_assinaturas
 from components.historico import mostrar_historico
-from components.analise import mostrar_analise
 
 from services.indicadores_service import obter_indicadores
 from database.erros import ErroAplicacao
@@ -360,7 +360,22 @@ hr {{
 </style>
 """, unsafe_allow_html=True)
 
+# ----------------------------------------------------
+# AUTENTICAÇÃO
+# ----------------------------------------------------
 
+# Verifica se existe uma sessão autenticada.
+if not st.session_state.get("autenticado", False):
+    mostrar_login()
+    st.stop()
+
+# Recupera os dados do usuário autenticado.
+usuario_atual = st.session_state.get("usuario")
+
+# Proteção contra sessões inconsistentes.
+if not usuario_atual:
+    st.session_state.clear()
+    st.rerun()
 
 # FUNÇÕES AUXILIARES DE INTERFACE
 
@@ -424,24 +439,26 @@ with st.sidebar:
 
     st.markdown('<div class="rotulo-menu">NAVEGAÇÃO</div>', unsafe_allow_html=True)
 
-    pagina = st.radio(
-        "Menu principal",
-        [
+    papel = usuario_atual["papel"]
+
+    if papel == "admin":
+        paginas = [
             "Visão geral",
             "Usuários",
             "Catálogo",
             "Assinaturas",
-            "Histórico",
-            "Análise de Dados"
-        ],
-        format_func=lambda p: {
-            "Visão geral": "Visão geral",
-            "Usuários": "Usuários",
-            "Catálogo": "Catálogo",
-            "Assinaturas": "Assinaturas",
-            "Histórico": "Histórico",
-            "Análise de Dados": "Análise de Dados",
-        }[p],
+            "Histórico"
+            
+        ]
+    else:
+        paginas = [
+            "Área do assinante",
+            "Catálogo"
+        ]
+
+    pagina = st.radio(
+        "Menu principal",
+        paginas,
         label_visibility="collapsed"
     )
 
@@ -449,6 +466,19 @@ with st.sidebar:
 
     st.caption("Sistema de gerenciamento")
     st.caption("Projeto acadêmico • 2026")
+
+    st.divider()
+
+    st.caption(f"Conectado como: **{usuario_atual['nome']}**")
+    st.caption(
+        "Administrador"
+        if usuario_atual["papel"] == "admin"
+        else "Usuário"
+    )
+
+    if st.button("Sair", use_container_width=True):
+        st.session_state.clear()
+        st.rerun()
 
 
 
@@ -630,7 +660,7 @@ elif pagina == "Usuários":
 
 elif pagina == "Catálogo":
 
-    mostrar_catalogo()
+    mostrar_catalogo(usuario_atual["papel"])
 
 elif pagina == "Assinaturas":
 
@@ -640,6 +670,16 @@ elif pagina == "Histórico":
 
     mostrar_historico()
 
-elif pagina == "Análise de Dados":
+elif pagina == "Área do assinante":
 
-    mostrar_analise()
+    cabecalho_pagina(
+        "STREAMHUB",
+        f"Olá, {usuario_atual['nome']}!",
+        "Bem-vindo à sua área de assinante."
+    )
+
+    st.info(
+        "Estamos preparando sua área de assinante. "
+        "Em breve você poderá consultar o catálogo, "
+        "os planos, sua assinatura e seu histórico."
+    )

@@ -613,26 +613,59 @@ def mostrar_assinaturas():
         else:
             st.info("Não existem assinaturas ativas para encerrar.")
 
+    
     # ========================================================
     # EXCLUSÃO
     # ========================================================
-    # ========================================================
-# EXCLUSÃO — PENDENTE NO BACKEND
-# ========================================================
     with aba_exclusao:
 
-        with st.container(border=True):
+        if assinaturas:
 
-            st.markdown("**Excluir assinatura**")
+            with st.container(border=True):
 
-            st.info(
-                "A exclusão de assinaturas está temporariamente "
-                "indisponível. A funcionalidade será liberada "
-                "quando a API disponibilizar o endpoint correspondente."
-            )
+                st.markdown("**Excluir assinatura**")
 
-            st.button(
-                "Excluir assinatura",
-                use_container_width=True,
-                disabled=True
-            )
+                st.warning(
+                    "A exclusão é definitiva e não poderá ser desfeita."
+                )
+
+                assinatura_excluir = st.selectbox(
+                    "Selecione a assinatura que deseja excluir",
+                    list(opcoes_assinaturas.keys()),
+                    key="excluir_assinatura"
+                )
+
+                id_excluir = opcoes_assinaturas[assinatura_excluir]
+
+                confirmar = st.checkbox(
+                    "Confirmo que desejo excluir esta assinatura.",
+                    key="confirmar_exclusao_assinatura"
+                )
+
+                if st.button(
+                    "Excluir assinatura",
+                    use_container_width=True,
+                    type="primary",
+                    disabled=not confirmar
+                ):
+
+                    try:
+                        fazer_requisicao(
+                            "DELETE",
+                            f"/assinaturas/{id_excluir}",
+                            token=token
+                        )
+
+                        st.success("Assinatura excluída com sucesso!")
+                        st.rerun()
+
+                    except ErroAPI as erro:
+                        st.error(f"Não foi possível excluir: {erro}")
+
+                    except Exception as erro:
+                        st.error(
+                            f"Erro inesperado ao excluir assinatura: {erro}"
+                        )
+
+        else:
+            st.info("Não existem assinaturas para excluir.")

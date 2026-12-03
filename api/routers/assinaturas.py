@@ -103,5 +103,16 @@ def cancelar(id_assinatura: int, dados: Optional[CancelarIn] = None,
     assinatura_service.encerrar_assinatura(id_assinatura, termino, "cancelada")
     return assinatura_service.obter_assinatura(id_assinatura)
 
+@router.delete("/{id_assinatura}", status_code=204)
+def excluir(id_assinatura: int, usuario: dict = Depends(usuario_atual)):
+    if not eh_admin(usuario):
+        raise HTTPException(
+            403,
+            "Somente administradores podem excluir assinaturas."
+        )
+
+    _ou_404(id_assinatura)
+    assinatura_service.excluir_assinatura(id_assinatura)
+
 
 ROTEADORES = [router]

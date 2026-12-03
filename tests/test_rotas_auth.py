@@ -266,3 +266,68 @@ def test_exclusao_de_historico_de_outro_usuario(monkeypatch):
     assert excluidos == []
     assert client.delete(f"{BASE}/historico/1", headers=_como(monkeypatch, ADMIN)).status_code == 204
     assert excluidos == [1]
+
+
+def test_admin_exclui_assinatura(monkeypatch):
+    monkeypatch.setattr(
+        "api.routers.assinaturas._ou_404",
+        lambda id_: _assinatura(5),
+    )
+
+    excluidas = []
+    monkeypatch.setattr(
+        "services.assinatura_service.excluir_assinatura",
+        excluidas.append,
+    )
+
+    r = client.delete(
+        f"{BASE}/assinaturas/10",
+        headers=_como(monkeypatch, ADMIN),
+    )
+
+    assert r.status_code == 204
+    assert excluidas == [10]
+
+
+def test_usuario_comum_nao_exclui_assinatura(monkeypatch):
+    headers = _como(monkeypatch, COMUM)
+
+    excluidas = []
+
+    monkeypatch.setattr(
+        "services.assinatura_service.excluir_assinatura",
+        excluidas.append,
+    )
+
+    r = client.delete(
+        f"{BASE}/assinaturas/10",
+        headers=headers,
+    )
+
+    assert r.status_code == 403
+    assert excluidas == []
+
+
+def test_admin_nao_exclui_assinatura_inexistente(monkeypatch):
+    def nao_encontrada(id_):
+        from fastapi import HTTPException
+        raise HTTPException(404, "Assinatura não encontrada.")
+
+    monkeypatch.setattr(
+        "api.routers.assinaturas._ou_404",
+        nao_encontrada,
+    )
+
+    excluidas = []
+    monkeypatch.setattr(
+        "services.assinatura_service.excluir_assinatura",
+        excluidas.append,
+    )
+
+    r = client.delete(
+        f"{BASE}/assinaturas/999999",
+        headers=_como(monkeypatch, ADMIN),
+    )
+
+    assert r.status_code == 404
+    assert excluidas == []

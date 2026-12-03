@@ -11,7 +11,13 @@ from components.historico import mostrar_historico
 from api.api_client import fazer_requisicao, ErroAPI
 
 
-
+@st.cache_data(ttl=30)
+def carregar_indicadores(token):
+    return fazer_requisicao(
+        metodo="GET",
+        endpoint="/indicadores",
+        token=token
+    )
 
 
 # CONFIGURAÇÃO DA PÁGINA
@@ -369,7 +375,7 @@ hr {{
 token = st.session_state.get("token")
 
 if not token:
-    st.session_state.clear()
+    
     mostrar_login()
     st.stop()
 
@@ -518,10 +524,8 @@ if pagina == "Visão geral":
 
     try:
 
-        indicadores = fazer_requisicao(
-            "GET",
-            "/indicadores",
-            token=st.session_state.get("token")
+        indicadores = carregar_indicadores(
+            st.session_state["token"]
         )
 
         total_conteudos = (

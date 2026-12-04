@@ -2,15 +2,7 @@ import streamlit as st
 import pandas as pd
 import altair as alt
 
-from mocks.historico_mock import (
-    listar_historico,
-    registrar_reproducao,
-    excluir_reproducao,
-    listar_episodios
-)
-
-from mocks.usuarios_mock import listar_usuarios
-from mocks.catalogo_mock import listar_catalogo
+from api.api_client import fazer_requisicao, ErroAPI
 
 
 # Cores (iguais às do app.py)
@@ -76,13 +68,35 @@ def mostrar_historico():
     )
 
     
-    # Consulta ao banco de dados
-    
+        # Consulta à API
+
+    token = st.session_state.get("token")
+    usuario_logado = st.session_state.get("usuario", {})
+
+    if usuario_logado.get("papel") != "admin":
+        st.error("Acesso permitido somente para administradores.")
+        return
+
     try:
-        historico = listar_historico()
-        usuarios = listar_usuarios()
-        catalogo = listar_catalogo()
-        episodios = listar_episodios()
+        historico = fazer_requisicao(
+            "GET", "/historico", token=token
+        )
+
+        usuarios = fazer_requisicao(
+            "GET", "/usuarios", token=token
+        )
+
+        catalogo = fazer_requisicao(
+            "GET", "/conteudos", token=token
+        )
+
+    except ErroAPI as e:
+        st.error(f"Erro ao carregar histórico: {e}")
+        return
+
+    except Exception as e:
+        st.error(f"Erro inesperado ao carregar histórico: {e}")
+        return
 
     except ValueError as e:
         st.error(str(e))
@@ -409,10 +423,15 @@ def mostrar_historico():
 
                 if conteudo["tipo"] == "serie":
 
-                    episodios_disponiveis = [
-                        e for e in episodios
-                        if e["id_serie"] == id_conteudo
-                    ]
+                    try:
+                        episodios_disponiveis = fazer_requisicao(
+                            "GET",
+                            f"/conteudos/{id_conteudo}/episodios",
+                            token=token
+                        )
+                    except ErroAPI as e:
+                        st.error(f"Erro ao carregar episódios: {e}")
+                        episodios_disponiveis = []
 
                     if episodios_disponiveis:
 
@@ -470,16 +489,22 @@ def mostrar_historico():
                 ):
 
                     try:
-                        registrar_reproducao(
-                            id_usuario=id_usuario,
-                            id_conteudo=id_conteudo,
-                            id_episodio=id_episodio,
-                            progresso_minutos=progresso
+                        fazer_requisicao(
+                            "POST",
+                            "/historico",
+                            token=token,
+                            dados={
+                                "id_usuario": id_usuario,
+                                "id_conteudo": id_conteudo,
+                                "id_episodio": id_episodio,
+                                "progresso_minutos": progresso
+                            }
                         )
 
                         st.success("Reprodução registrada com sucesso!")
                         st.rerun()
-
+                    except ErroAPI as e:
+                        st.error(str(e))
                     except ValueError as e:
                         st.error(str(e))
 
@@ -537,14 +562,19 @@ def mostrar_historico():
                     if confirmar:
 
                         try:
-                            excluir_reproducao(id_excluir)
+                            fazer_requisicao(
+                                "DELETE",
+                                f"/historico/{id_excluir}",
+                                token=token
+                            )
 
                             st.success(
                                 "Reprodução excluída com sucesso!"
                             )
 
                             st.rerun()
-
+                        except ErroAPI as e:
+                            st.error(str(e))
                         except ValueError as e:
                             st.error(str(e))
 

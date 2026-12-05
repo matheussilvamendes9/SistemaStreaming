@@ -16,33 +16,38 @@ GENEROS = [
     {"id_genero": 10, "nome": "Terror"},
     {"id_genero": 11, "nome": "Documentário"},
     {"id_genero": 12, "nome": "Musical"},
+    {"id_genero": 13, "nome": "Esporte"},
 ]
 
 CONTEUDOS = [
     {
-        "id_conteudo": 1,
-        "titulo": "Interestelar",
-        "tipo": "filme",
-        "ano_lancamento": 2014,
-        "duracao_minutos": 169,
-        "ids_generos": [2, 3],
-    },
-    {
-        "id_conteudo": 2,
-        "titulo": "Breaking Bad",
-        "tipo": "serie",
-        "ano_lancamento": 2008,
-        "duracao_minutos": None,
-        "ids_generos": [2, 4],
-    },
-    {
-        "id_conteudo": 3,
-        "titulo": "Oppenheimer",
-        "tipo": "filme",
-        "ano_lancamento": 2023,
-        "duracao_minutos": 180,
-        "ids_generos": [2],
-    },
+        "id_conteudo": i,
+        "titulo": titulo,
+        "tipo": tipo,
+        "ano_lancamento": ano,
+        "duracao_minutos": duracao,
+        "ids_generos": generos
+    }
+    for i, (titulo, tipo, ano, duracao, generos) in enumerate([
+        ("Interestelar", "filme", 2014, 169, [5, 7]),
+        ("Breaking Bad", "serie", 2008, None, [5, 9]),
+        ("Oppenheimer", "filme", 2023, 180, [5]),
+        ("A Origem", "filme", 2010, 148, [1, 7]),
+        ("Batman", "filme", 2022, 176, [1, 9]),
+        ("Duna: Parte Dois", "filme", 2024, 166, [2, 7]),
+        ("Matrix", "filme", 1999, 136, [1, 7]),
+        ("Clube da Luta", "filme", 1999, 139, [5, 9]),
+        ("Whiplash", "filme", 2014, 107, [5]),
+        ("Ilha do Medo", "filme", 2010, 138, [5, 9]),
+        ("Dark", "serie", 2017, None, [7, 9]),
+        ("Stranger Things", "serie", 2016, None, [7, 10]),
+        ("Better Call Saul", "serie", 2015, None, [5]),
+        ("The Last of Us", "serie", 2023, None, [5, 2]),
+        ("Mr. Robot", "serie", 2015, None, [5, 9]),
+        ("Game of Thrones", "serie", 2011, None, [5, 6]),
+        ("F1: O Filme", "filme", 2025, 155, [1, 5, 13]),
+        ("Avatar", "filme", 2009, 162, [1, 2, 7]),
+    ], start=1)
 ]
 
 EPISODIOS = [
@@ -64,6 +69,36 @@ EPISODIOS = [
     },
 ]
 
+# Amostra de episódios para testar a navegação por temporadas.
+# Não representa o catálogo completo das séries.
+for id_serie, temporada, numero, titulo, duracao in [
+    (2, 1, 3, "...And the Bag's in the River", 48),
+    (2, 2, 1, "Seven Thirty-Seven", 47),
+    (2, 2, 2, "Grilled", 48),
+    (11, 1, 1, "Segredos", 52),
+    (11, 1, 2, "Mentiras", 45),
+    (11, 2, 1, "Começos e finais", 54),
+    (12, 1, 1, "O desaparecimento de Will Byers", 49),
+    (12, 1, 2, "A estranha da Maple Street", 56),
+    (13, 1, 1, "Uno", 53),
+    (13, 1, 2, "Mijo", 46),
+    (14, 1, 1, "When You're Lost in the Darkness", 81),
+    (14, 1, 2, "Infected", 53),
+    (15, 1, 1, "eps1.0_hellofriend.mov", 64),
+    (15, 1, 2, "eps1.1_ones-and-zer0es.mpeg", 47),
+    (16, 1, 1, "Winter Is Coming", 62),
+    (16, 1, 2, "The Kingsroad", 56),
+]:
+    EPISODIOS.append({
+        "id_episodio": len(EPISODIOS) + 1,
+        "id_serie": id_serie,
+        "titulo": titulo,
+        "temporada": temporada,
+        "episodio": numero,
+        "duracao_minutos": duracao,
+    })
+
+
 # ----------------------------------------------------
 # GÊNEROS
 # ----------------------------------------------------
@@ -76,7 +111,7 @@ def listar_generos():
 # CONTEÚDOS
 # ----------------------------------------------------
 
-def listar_catalogo(busca=None, tipo=None):
+def listar_catalogo(busca=None, tipo=None, id_genero=None):
     resultados = []
 
     for conteudo in CONTEUDOS:
@@ -84,6 +119,9 @@ def listar_catalogo(busca=None, tipo=None):
             continue
 
         if tipo and conteudo["tipo"] != tipo:
+            continue
+
+        if id_genero is not None and id_genero not in conteudo["ids_generos"]:
             continue
 
         item = conteudo.copy()

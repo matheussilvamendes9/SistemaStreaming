@@ -3,6 +3,7 @@ import pytest
 from datetime import date
 
 from services import assinatura_service
+from database.erros import ErroAplicacao
 
 def obter_id_plano(banco_limpo, nome):
     cursor = banco_limpo.cursor()
@@ -94,24 +95,51 @@ def test_obter_assinatura_inexistente(banco_limpo):
 
 
 def test_atualizar_assinatura(banco_limpo):
-    id_usuario = criar_usuario_teste(banco_limpo)
+    usuario = criar_usuario_teste(banco_limpo)
+    plano = obter_id_plano(banco_limpo, "basico")
+    assinatura = assinatura_service.criar_assinatura(usuario, plano, "2026-01-01")
+    assinatura_service.atualizar_assinatura(assinatura, usuario, plano, "2026-01-01", valor=25)
+    resultado = assinatura_service.obter_assinatura(assinatura)
+    assert resultado["id_plano"] == plano
+    assert resultado["id_usuario"] == usuario
+    assert float(resultado["valor"]) == pytest.approx(25)
 
-    id_assinatura = assinatura_service.criar_assinatura(
-        id_usuario, obter_id_plano(banco_limpo, "basico"), "2026-01-01"
-    )
 
-    assinatura_service.atualizar_assinatura(
-    id_assinatura,
-    id_usuario,
-    obter_id_plano(banco_limpo, "padrao"),
-    "2026-01-01",
-    valor=40.00,
-    )
+def test_edicao_nao_permite_trocar_plano_ou_titular(banco_limpo):
+    usuario = criar_usuario_teste(banco_limpo)
+    outro = criar_usuario_teste(banco_limpo, "Outro Usuario")
+    plano = obter_id_plano(banco_limpo, "basico")
+    novo = obter_id_plano(banco_limpo, "padrao")
+    assinatura = assinatura_service.criar_assinatura(usuario, plano, "2026-01-01")
+    for titular, destino in [(usuario, novo), (outro, plano)]:
+        with pytest.raises(ErroAplicacao, match="Use a troca de plano"):
+            assinatura_service.atualizar_assinatura(assinatura, titular, destino, "2026-01-01")
+    resultado = assinatura_service.obter_assinatura(assinatura)
+    assert resultado["id_plano"] == plano
+    assert resultado["id_usuario"] == usuario
 
-    resultado = assinatura_service.obter_assinatura(id_assinatura)
 
-    assert resultado["id_plano"] == obter_id_plano(banco_limpo, "padrao")
-    assert float(resultado["valor"]) == pytest.approx(40.00)
+def test_trocar_plano_preserva_historico(banco_limpo):
+    usuario = criar_usuario_teste(banco_limpo)
+    basico = obter_id_plano(banco_limpo, "basico")
+    padrao = obter_id_plano(banco_limpo, "padrao")
+    anterior = assinatura_service.criar_assinatura(usuario, basico, "2026-01-01")
+    nova = assinatura_service.trocar_plano(anterior, padrao, id_usuario_autorizado=usuario)
+    assert nova != anterior
+    antiga = assinatura_service.obter_assinatura(anterior)
+    atual = assinatura_service.obter_assinatura(nova)
+    assert antiga["status"] == "cancelada"
+    assert antiga["id_plano"] == basico
+    assert float(antiga["valor"]) == pytest.approx(20)
+    assert antiga["data_termino"] == date.today()
+    assert atual["status"] == "ativa"
+    assert atual["id_plano"] == padrao
+    assert atual["id_usuario"] == usuario
+    assert atual["data_inicio"] == date.today()
+    assert atual["data_termino"] is None
+    assert float(atual["valor"]) == pytest.approx(35)
+    assert len(assinatura_service.listar_assinaturas(id_usuario=usuario)) == 2
+    assert len(assinatura_service.listar_assinaturas(id_usuario=usuario, status="ativa")) == 1
 
 
 def test_encerrar_assinatura(banco_limpo):

@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import altair as alt
 
@@ -9,6 +10,7 @@ from components.assinaturas import mostrar_assinaturas
 from components.historico import mostrar_historico
 
 from api.api_client import fazer_requisicao, ErroAPI
+from components.inicio import mostrar_inicio
 
 
 @st.cache_data(ttl=30)
@@ -450,64 +452,258 @@ def titulo_secao(titulo, subtitulo):
 # BARRA LATERAL
 
 
-with st.sidebar:
+papel = usuario_atual["papel"]
+
+if papel == "admin":
+    with st.sidebar:
+
+        st.markdown(f"""
+        <div class="marca">
+            <div class="marca-icone">🎬</div>
+            <div>
+                <div class="marca-nome">StreamHub</div>
+                <div class="marca-sub">{"Painel administrativo" if papel == "admin" else "Área do assinante"}</div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        st.write("")
+        st.divider()
+
+        if papel == "admin":
+            st.markdown('<div class="rotulo-menu">NAVEGAÇÃO</div>', unsafe_allow_html=True)
+            pagina = st.radio(
+                "Menu principal",
+                ["Visão geral", "Usuários", "Catálogo", "Assinaturas", "Histórico"],
+                label_visibility="collapsed"
+            )
+
+        st.divider()
+
+        st.caption("Sistema de gerenciamento")
+        st.caption("Projeto acadêmico • 2026")
+
+        st.divider()
+
+        st.caption(f"Conectado como: **{usuario_atual['nome']}**")
+        st.caption(
+            "Administrador"
+            if usuario_atual["papel"] == "admin"
+            else "Usuário"
+        )
+
+        if st.button("Sair", use_container_width=True):
+            st.session_state.clear()
+            st.rerun()
+
+
+
+# Navegação superior exclusiva do assinante
+if papel != "admin":
+    st.session_state.setdefault("pagina_assinante", "Área do assinante")
+
+    def navegar_assinante(destino):
+        if st.session_state["pagina_assinante"] != destino:
+            st.session_state["pagina_assinante"] = destino
+
+    pagina = st.session_state["pagina_assinante"]
 
     st.markdown("""
-    <div class="marca">
-        <div class="marca-icone">🎬</div>
-        <div>
-            <div class="marca-nome">StreamHub</div>
-            <div class="marca-sub">Painel administrativo</div>
-        </div>
-    </div>
+    <style>
+    .block-container:has(.st-key-nav_assinante) {
+        max-width: 100% !important;
+        padding-top: 0 !important;
+    }
+    /* O cabeçalho nativo não intercepta os cliques na navegação. */
+    [data-testid="stAppViewContainer"]:has(.st-key-nav_assinante) [data-testid="stHeader"],
+    body:has(.st-key-nav_assinante) [data-testid="stHeader"] {
+        pointer-events: none !important;
+        background: transparent !important;
+        border: none !important;
+    }
+    body:has(.st-key-nav_assinante) [data-testid="stHeader"] button,
+    body:has(.st-key-nav_assinante) [data-testid="stHeader"] a {
+        pointer-events: auto !important;
+    }
+    /* A barra permanece no fluxo da página. */
+    .st-key-nav_assinante,
+    [data-testid="stVerticalBlockBorderWrapper"]:has(> .st-key-nav_assinante),
+    [data-testid="stLayoutWrapper"]:has(> .st-key-nav_assinante) {
+        position: relative !important;
+        top: auto !important;
+        z-index: 100;
+        background: #141414 !important;
+        border-radius: 0 !important;
+    }
+    body:has(.st-key-conteudo_assinante_home) [data-testid="stHeader"] {
+        background-color: transparent !important;
+        background-image: none !important;
+    }
+    body:has(.st-key-conteudo_assinante_home) .st-key-nav_assinante,
+    body:has(.st-key-conteudo_assinante_home) [data-testid="stVerticalBlockBorderWrapper"]:has(> .st-key-nav_assinante),
+    body:has(.st-key-conteudo_assinante_home) [data-testid="stLayoutWrapper"]:has(> .st-key-nav_assinante) {
+        background: transparent !important;
+    }
+    /* Compensa a diferença de 24px entre as margens da Home e do catálogo. */
+    .block-container:has(.st-key-conteudo_assinante_catalogo) .st-key-nav_assinante {
+        margin-left: -24px !important;
+    }
+    .st-key-nav_assinante {
+        padding: 4px 0 4px 48px;
+        margin-top: 28px;
+        border: none !important;
+    }
+    body:has(.st-key-nav_assinante) [data-testid="stSidebar"],
+    body:has(.st-key-nav_assinante) [data-testid="stSidebarCollapsedControl"],
+    body:has(.st-key-nav_assinante) [data-testid="collapsedControl"] {
+        display: none !important;
+    }
+    .st-key-nav_assinante {
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+    .block-container:has(.st-key-conteudo_assinante_catalogo) .st-key-nav_assinante {
+        margin-right: -24px !important;
+    }
+    .st-key-nav_assinante [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) 100px 100px minmax(0, 1fr);
+        gap: 12px !important;
+        align-items: center;
+    }
+    .st-key-nav_assinante [data-testid="stColumn"] {
+        width: auto !important;
+        min-width: 0 !important;
+    }
+    .st-key-nav_assinante [data-testid="stColumn"]:last-child {
+        justify-self: end;
+    }
+    .st-key-nav_assinante [data-testid="stPopover"] button {
+        border-radius: 50% !important;
+        border: 1px solid #555 !important;
+        color: white !important;
+        width: 42px !important;
+        padding: 0 !important;
+    }
+    .st-key-nav_assinante [data-testid="stPopover"] button > div:last-child svg {
+        display: none;
+    }
+    body:has(.st-key-nav_assinante) [data-testid="stPopoverBody"] {
+        background: #202020 !important;
+        border-radius: 10px !important;
+        animation: streamhub-entrada-pagina 180ms ease-out;
+    }
+    .st-key-sair_assinante button {
+        background: #E50914 !important;
+        color: white !important;
+        border: none !important;
+        border-radius: 6px !important;
+    }
+    .st-key-sair_assinante button:hover { background: #B20710 !important; }
+    @media (max-width: 600px) {
+        .st-key-nav_assinante [data-testid="stHorizontalBlock"] { gap: 2px !important; }
+        .st-key-nav_assinante .stream-nav-marca { font-size: 13px; letter-spacing: 0; }
+        .st-key-nav_assinante button { padding: 4px !important; }
+    }
+    .st-key-nav_assinante button {
+        width: auto !important;
+        padding: 6px 12px !important;
+    }
+    .stream-nav-marca {
+        color: #E50914;
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        line-height: 42px;
+        white-space: nowrap;
+    }
+    .st-key-nav_assinante button {
+        background: transparent !important;
+        color: #B3B3B3 !important;
+        border: none !important;
+        border-bottom: 3px solid transparent !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        transform: none !important;
+        min-height: 42px;
+    }
+    .st-key-nav_assinante button:hover {
+        color: #FFFFFF !important;
+    }
+    .st-key-nav_assinante button[kind="primary"] {
+        color: #FFFFFF !important;
+        border-bottom-color: transparent !important;
+    }
+    .st-key-nav_assinante:not([data-stream-indicator]) button[kind="primary"] { border-bottom-color: #E50914 !important; }
+    .st-key-nav_assinante button:focus-visible {
+        outline: 2px solid #FFFFFF;
+        outline-offset: 2px;
+    }
+    /* Dimensões idênticas nos estados ativo e inativo. */
+    .st-key-nav_assinante .st-key-nav_home button,
+    .st-key-nav_assinante .st-key-nav_catalogo button {
+        width: 100% !important;
+        box-sizing: border-box !important;
+        font-weight: 500 !important;
+        padding: 6px 12px !important;
+        justify-content: center !important;
+    }
+    .st-key-nav_assinante .st-key-nav_home button p,
+    .st-key-nav_assinante .st-key-nav_catalogo button p {
+        font-weight: 500 !important;
+    }
+    @media (max-width: 600px) {
+        .st-key-nav_assinante [data-testid="stHorizontalBlock"] {
+            grid-template-columns: minmax(0, 1fr) 65px 75px minmax(0, 1fr);
+        }
+    }
+    /* A animação começa quando o contêiner da nova aba é montado. */
+    @keyframes streamhub-entrada-pagina {
+        from { opacity: 0; }
+        to { opacity: 1; }
+    }
+    .st-key-conteudo_assinante_home {
+        animation: streamhub-entrada-pagina 550ms ease-out;
+    }
+    .st-key-conteudo_assinante_catalogo:not([data-stream-ready]) {
+        opacity: 0;
+        animation: streamhub-catalogo-fallback 300ms ease-out 400ms forwards;
+    }
+    @keyframes streamhub-catalogo-fallback { to { opacity: 1; } }
+    .st-key-conteudo_assinante_catalogo[data-stream-ready] {
+        animation: streamhub-entrada-pagina 300ms ease-out;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .st-key-conteudo_assinante_home,
+        .st-key-conteudo_assinante_catalogo { animation: none !important; opacity: 1 !important; }
+    }
+    </style>
     """, unsafe_allow_html=True)
 
-    st.write("")
-    st.divider()
-
-    st.markdown('<div class="rotulo-menu">NAVEGAÇÃO</div>', unsafe_allow_html=True)
-
-    papel = usuario_atual["papel"]
-
-    if papel == "admin":
-        paginas = [
-            "Visão geral",
-            "Usuários",
-            "Catálogo",
-            "Assinaturas",
-            "Histórico"
-            
-        ]
-    else:
-        paginas = [
-            "Área do assinante",
-            "Catálogo"
-        ]
-
-    pagina = st.radio(
-        "Menu principal",
-        paginas,
-        label_visibility="collapsed"
-    )
-
-    st.divider()
-
-    st.caption("Sistema de gerenciamento")
-    st.caption("Projeto acadêmico • 2026")
-
-    st.divider()
-
-    st.caption(f"Conectado como: **{usuario_atual['nome']}**")
-    st.caption(
-        "Administrador"
-        if usuario_atual["papel"] == "admin"
-        else "Usuário"
-    )
-
-    if st.button("Sair", use_container_width=True):
-        st.session_state.clear()
-        st.rerun()
-
+    with st.container(key="nav_assinante"):
+        marca, home, catalogo, perfil = st.columns([2, 1, 1, 2], gap="small")
+        with marca:
+            st.markdown('<div class="stream-nav-marca">STREAMHUB</div>', unsafe_allow_html=True)
+        with home:
+            st.button(
+                "Home", key="nav_home", use_container_width=True,
+                type="primary" if pagina == "Área do assinante" else "secondary",
+                on_click=navegar_assinante, args=("Área do assinante",)
+            )
+        with catalogo:
+            st.button(
+                "Catálogo", key="nav_catalogo", use_container_width=True,
+                type="primary" if pagina == "Catálogo" else "secondary",
+                on_click=navegar_assinante, args=("Catálogo",)
+            )
+        with perfil:
+            with st.popover(":material/account_circle:", help="Perfil do usuário"):
+                st.text(usuario_atual["nome"])
+                st.caption(f"Papel: {usuario_atual['papel']}")
+                st.divider()
+                if st.button("Sair", icon=":material/logout:", key="sair_assinante", use_container_width=True):
+                    st.session_state.clear()
+                    st.rerun()
 
 
 # VISÃO GERAL
@@ -690,7 +886,11 @@ elif pagina == "Usuários":
 
 elif pagina == "Catálogo":
 
-    mostrar_catalogo(usuario_atual["papel"])
+    if papel == "admin":
+        mostrar_catalogo(papel)
+    else:
+        with st.container(key="conteudo_assinante_catalogo"):
+            mostrar_catalogo(papel)
 
 elif pagina == "Assinaturas":
 
@@ -702,14 +902,147 @@ elif pagina == "Histórico":
 
 elif pagina == "Área do assinante":
 
-    cabecalho_pagina(
-        "STREAMHUB",
-        f"Olá, {usuario_atual['nome']}!",
-        "Bem-vindo à sua área de assinante."
-    )
+    with st.container(key="conteudo_assinante_home"):
+        mostrar_inicio(usuario_atual)
 
-    st.info(
-        "Estamos preparando sua área de assinante. "
-        "Em breve você poderá consultar o catálogo, "
-        "os planos, sua assinatura e seu histórico."
-    )
+# Botão flutuante exclusivo do assinante.
+if papel != "admin":
+    # Instala o JavaScript depois do conteúdo, sem deslocar o banner.
+    from components.visual_streaming import instalar_transicoes_dialogo
+    instalar_transicoes_dialogo()
+    components.html("""
+    <script>
+    (() => {
+        const win = window.parent;
+        const doc = win.document;
+        // Observa os controles reais, não apenas os contêineres vazios.
+        // Mantém o observador entre reruns do Streamlit.
+        if (win.__streamhubCatalogFade) win.__streamhubCatalogFade.disconnect();
+        {
+            const selector = '.st-key-conteudo_assinante_catalogo';
+            let catalog = null;
+            let frame = 0;
+            let readyTimer = 0;
+            let fallbackTimer = 0;
+            function reveal(target) {
+                if (target?.isConnected && !target.hasAttribute('data-stream-ready')) {
+                    target.setAttribute('data-stream-ready', 'true');
+                }
+            }
+            function scan() {
+                frame = 0;
+                const current = doc.querySelector(selector);
+                if (current !== catalog) {
+                    win.clearTimeout(readyTimer);
+                    win.clearTimeout(fallbackTimer);
+                    readyTimer = 0;
+                    catalog = current;
+                    if (current) fallbackTimer = win.setTimeout(() => reveal(current), 400);
+                }
+                updateIndicator();
+                if (!catalog || catalog.hasAttribute('data-stream-ready')) return;
+                const search = catalog.querySelector('[data-testid="stTextInput"] input');
+                const genre = catalog.querySelector('[data-testid="stSelectbox"] [data-baseweb="select"]');
+                const radios = [...catalog.querySelectorAll('[data-testid="stRadio"] input[type="radio"]')];
+                const card = catalog.querySelector('.stream-card');
+                const fresh = el => el && !el.closest('[data-stale="true"]');
+                if (fresh(search) && fresh(genre) && radios.length >= 3 && radios.every(fresh) && fresh(card)) {
+                    const target = catalog;
+                    if (!readyTimer) readyTimer = win.setTimeout(() => { readyTimer = 0; reveal(target); }, 32);
+                } else {
+                    win.clearTimeout(readyTimer);
+                    readyTimer = 0;
+                }
+            }
+            function updateIndicator() {
+                const nav = doc.querySelector('.st-key-nav_assinante');
+                const active = nav?.querySelector('.st-key-nav_home button[kind="primary"], .st-key-nav_catalogo button[kind="primary"]');
+                if (!active) return;
+                let line = nav.querySelector('.stream-sliding-indicator');
+                const rect = active.getBoundingClientRect();
+                const base = nav.getBoundingClientRect();
+                const width = Math.min(70, rect.width - 8);
+                const x = rect.left - base.left + (rect.width - width) / 2;
+                const y = rect.bottom - base.top - 3;
+                if (!line) {
+                    line = doc.createElement('span');
+                    line.className = 'stream-sliding-indicator';
+                    line.setAttribute('aria-hidden', 'true');
+                    line.style.cssText = 'position:absolute;height:3px;background:#E50914;pointer-events:none;z-index:101;';
+                    nav.appendChild(line);
+                    if (win.__streamhubIndicatorX != null) {
+                        line.style.left = win.__streamhubIndicatorX + 'px';
+                        line.style.top = y + 'px';
+                        line.style.width = width + 'px';
+                        line.getBoundingClientRect();
+                    }
+                }
+                const reduced = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                line.style.transition = reduced ? 'none' : 'left 350ms ease-in-out,width 350ms ease-in-out';
+                line.style.left = x + 'px';
+                win.__streamhubIndicatorX = x;
+                line.style.top = y + 'px';
+                line.style.width = width + 'px';
+                if (!nav.hasAttribute('data-stream-indicator')) nav.setAttribute('data-stream-indicator','true');
+            }
+            function schedule() {
+                if (!frame) frame = win.requestAnimationFrame(scan);
+            }
+            const observer = new win.MutationObserver(records => { if (records.some(r => !r.target.closest?.('.stream-sliding-indicator'))) schedule(); });
+            observer.observe(doc.body, {childList: true, subtree: true,
+                attributes: true, attributeFilter: ['data-stale', 'class', 'style', 'hidden', 'kind']});
+            win.__streamhubCatalogFade = observer;
+            scan();
+        }
+        const id = 'streamhub-voltar-topo';
+        if (win.__streamhubTopoCleanup) win.__streamhubTopoCleanup();
+        const btn = doc.createElement('button');
+        btn.id = id;
+        btn.type = 'button';
+        btn.setAttribute('aria-label', 'Voltar ao topo');
+        btn.title = 'Voltar ao topo';
+        btn.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+        btn.style.cssText = 'position:fixed;right:28px;bottom:28px;width:48px;height:48px;border:0;border-radius:50%;background:#E50914;color:white;display:grid;place-items:center;z-index:999;cursor:pointer;box-shadow:0 4px 16px #0008;opacity:0;visibility:hidden;transform:translateY(12px);transition:opacity .25s,transform .25s,visibility .25s,background .2s;';
+        doc.body.appendChild(btn);
+        function scroller() {
+            const main = doc.querySelector('[data-testid="stMain"]');
+            const view = doc.querySelector('[data-testid="stAppViewContainer"]');
+            return [main, view, doc.scrollingElement].find(el => el && el.scrollHeight > el.clientHeight + 2 && (el === doc.scrollingElement || /auto|scroll/.test(win.getComputedStyle(el).overflowY))) || doc.scrollingElement;
+        }
+        function update() {
+            const el = scroller();
+            const max = el.scrollHeight - el.clientHeight;
+            const show = max > 0 && el.scrollTop / max >= 1/3;
+            btn.style.opacity = show ? '1' : '0';
+            btn.style.visibility = show ? 'visible' : 'hidden';
+            btn.style.transform = show ? 'translateY(0)' : 'translateY(12px)';
+            btn.tabIndex = show ? 0 : -1;
+        }
+        btn.onclick = () => scroller().scrollTo({top:0, behavior:win.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+        btn.onmouseenter = () => btn.style.background = '#B20710';
+        btn.onmouseleave = () => btn.style.background = '#E50914';
+        doc.addEventListener('scroll', update, true);
+        win.addEventListener('resize', update);
+        const observer = new win.ResizeObserver(update);
+        const content = doc.querySelector('.block-container');
+        if (content) observer.observe(content);
+        const cleanup = () => {
+            doc.removeEventListener('scroll', update, true);
+            win.removeEventListener('resize', update);
+            observer.disconnect();
+            btn.remove();
+            if (win.__streamhubTopoCleanup === cleanup) delete win.__streamhubTopoCleanup;
+        };
+        win.__streamhubTopoCleanup = cleanup;
+        window.addEventListener('pagehide', cleanup, {once:true});
+        const mutation = new win.MutationObserver(() => {
+            if (!doc.querySelector('.st-key-nav_assinante') || !window.frameElement?.isConnected) {
+                mutation.disconnect(); cleanup();
+            }
+        });
+        mutation.observe(doc.body, {childList:true,subtree:true});
+        window.addEventListener('pagehide', () => mutation.disconnect(), {once:true});
+        update();
+    })();
+    </script>
+    """, height=0, scrolling=False)

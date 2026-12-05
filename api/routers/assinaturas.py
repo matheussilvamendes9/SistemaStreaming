@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.dependencies import eh_admin, usuario_atual
 from api.schemas import (AssinaturaIn, AssinaturaOut, CancelarIn,
-                         StatusAssinatura)
+                         StatusAssinatura, TrocarPlanoIn)
 from services import assinatura_service
 from services.auth_service import obter_usuario_publico
 
@@ -82,6 +82,11 @@ def atualizar(id_assinatura: int, dados: AssinaturaIn,
         alvo, status, termino, valor = (atual["id_usuario"], atual["status"],
                                         atual["data_termino"], None)
 
+    if dados.id_plano != atual["id_plano"] or alvo != atual["id_usuario"]:
+        raise HTTPException(409, "Use a troca de plano; titular e plano nao podem ser alterados na edicao.")
+    if not eh_admin(usuario):
+        raise HTTPException(403, "Somente administradores podem editar dados da assinatura.")
+
     # Mesmo plano e valor não informado: preserva o preço da época (regra do plano_service).
     if valor is None and dados.id_plano == atual["id_plano"]:
         valor = atual["valor"]
@@ -90,6 +95,17 @@ def atualizar(id_assinatura: int, dados: AssinaturaIn,
         id_assinatura, alvo, dados.id_plano, dados.data_inicio or atual["data_inicio"],
         termino, status, valor)
     return assinatura_service.obter_assinatura(id_assinatura)
+
+
+@router.patch("/{id_assinatura}/trocar-plano", response_model=AssinaturaOut)
+def trocar_plano(id_assinatura: int, dados: TrocarPlanoIn,
+                 usuario: dict = Depends(usuario_atual)):
+    atual = _ou_404(id_assinatura)
+    _checar_dono(usuario, atual)
+    novo_id = assinatura_service.trocar_plano(
+        id_assinatura, dados.id_plano,
+        None if eh_admin(usuario) else usuario["id_usuario"])
+    return assinatura_service.obter_assinatura(novo_id)
 
 
 @router.patch("/{id_assinatura}/cancelar", response_model=AssinaturaOut)

@@ -309,9 +309,10 @@ def mostrar_assinaturas():
         "Cadastre, edite, encerre ou exclua assinaturas."
     )
 
-    aba_cadastro, aba_edicao, aba_encerrar, aba_exclusao = st.tabs([
+    aba_cadastro, aba_edicao, aba_troca, aba_encerrar, aba_exclusao = st.tabs([
         "Cadastrar",
         "Editar",
+        "Trocar plano",
         "Encerrar",
         "Excluir"
     ])
@@ -459,7 +460,7 @@ def mostrar_assinaturas():
                     "Plano da assinatura",
                     planos_edicao,
                     index=indice_plano_atual,
-                    key="edicao_plano"
+                    key=f"edicao_plano_{id_selecionado}", disabled=True
                 )
 
                 id_plano_editado = opcoes_planos[plano_editado]
@@ -487,13 +488,13 @@ def mostrar_assinaturas():
                         list(opcoes_usuarios.keys()),
                         index=list(opcoes_usuarios.values()).index(
                             assinatura["id_usuario"]
-                        )
+                        ), disabled=True, key=f"edicao_usuario_{id_selecionado}"
                     )
 
                     inicio_editado = st.date_input(
                         "Data de início",
                         value=inicio_atual,
-                        key="edicao_data_inicio",
+                        key=f"edicao_data_inicio_{id_selecionado}",
                         format="DD/MM/YYYY"
                     )
 
@@ -535,6 +536,32 @@ def mostrar_assinaturas():
 
         else:
             st.info("Não existem assinaturas para editar.")
+
+    with aba_troca:
+        ativas_troca = {a["id_assinatura"]: a for a in assinaturas if a["status"] == "ativa"}
+        if not ativas_troca:
+            st.info("Não existem assinaturas ativas para trocar de plano.")
+        else:
+            with st.container(border=True):
+                st.markdown("**Trocar plano da assinatura**")
+                id_troca = st.selectbox("Selecione a assinatura ativa", list(ativas_troca),
+                    format_func=lambda i: f'ID {i} - {ativas_troca[i]["usuario"]} ({ativas_troca[i]["plano"]})', key="troca_assinatura")
+                atual = ativas_troca[id_troca]
+                alternativas = [p for p in opcoes_planos if opcoes_planos[p] != atual["id_plano"]]
+                st.caption(f'Plano atual: {atual["plano"]} — {formatar_moeda(atual["valor"])}')
+                if alternativas:
+                    novo = st.selectbox("Novo plano", alternativas, key=f"troca_plano_{id_troca}")
+                    st.info("A assinatura atual será cancelada e uma nova será criada com o preço vigente. O histórico será preservado.")
+                    if st.button("Confirmar troca de plano", type="primary", use_container_width=True):
+                        try:
+                            fazer_requisicao("PATCH", f"/assinaturas/{id_troca}/trocar-plano", token=token,
+                                            dados={"id_plano": opcoes_planos[novo]})
+                            st.success("Plano alterado com sucesso!")
+                            st.rerun()
+                        except ErroAPI as erro:
+                            st.error(str(erro))
+                else:
+                    st.info("Não há outro plano disponível.")
 
     # ========================================================
     # ENCERRAMENTO

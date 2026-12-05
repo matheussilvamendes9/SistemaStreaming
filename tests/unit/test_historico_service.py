@@ -52,7 +52,9 @@ def test_registrar_reproducao_filme(monkeypatch):
     )
 
     assert resultado == 50
-    assert len(chamadas) == 2
+    assert len(chamadas) == 3
+    assert "FROM historico_reproducao" in chamadas[-1][0]
+    assert chamadas[-1][1] == (DATA_HORA, 1)
     assert "INSERT INTO historico_reproducao" in executada["sql"]
     assert executada["params"] == (
         1, 10, None, DATA_HORA, Decimal("60")
@@ -433,3 +435,27 @@ def test_excluir_reproducao(monkeypatch):
 
     assert "DELETE FROM historico_reproducao" in chamada["sql"]
     assert chamada["params"] == (10,)
+
+
+@pytest.mark.parametrize("episodio", [None, 5])
+def test_atualiza_ultima_reproducao(monkeypatch, episodio):
+    if episodio is None:
+        configurar_filme(monkeypatch)
+    else:
+        configurar_serie(monkeypatch, [{"duracao_minutos": 45}])
+    consultar_original = service.consultar
+
+    def consultar_fake(sql, params):
+        if "FROM historico_reproducao" in sql:
+            assert params == (DATA_HORA, 1)
+            return [{"id_reproducao": 50, "id_conteudo": 10,
+                     "id_episodio": episodio, "cronologico": 1}]
+        return consultar_original(sql, params)
+
+    chamadas = []
+    monkeypatch.setattr(service, "consultar", consultar_fake)
+    monkeypatch.setattr(service, "executar", lambda sql, params: chamadas.append((sql, params)))
+    assert service.registrar_reproducao(1, 10, 30, id_episodio=episodio, data_hora=DATA_HORA) == 50
+    assert len(chamadas) == 1
+    assert "UPDATE historico_reproducao" in chamadas[0][0]
+    assert chamadas[0][1] == (DATA_HORA, Decimal("30"), 50, 1)

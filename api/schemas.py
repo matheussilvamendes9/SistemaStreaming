@@ -132,6 +132,10 @@ class AssinaturaIn(_Estrito):
     valor: Optional[float] = None         # somente admin
 
 
+class TrocarPlanoIn(_Estrito):
+    id_plano: int = Field(gt=0)
+
+
 class CancelarIn(_Estrito):
     data_termino: Optional[date] = None   # somente admin; padrão: hoje
 

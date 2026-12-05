@@ -2,9 +2,14 @@ import streamlit as st
 import pandas as pd
 from urllib.parse import urlencode
 
-from api.api_client import fazer_requisicao, ErroAPI
+from api.api_client import fazer_requisicao, ErroAPI, consultar_catalogo, MODO_MOCK
+import unicodedata
+import re
 
-
+from components.visual_streaming import (
+    aplicar_estilo_streaming,
+    mostrar_cartao
+)
 
 # FUNÇÕES AUXILIARES DE INTERFACE
 # (as classes CSS são definidas no app.py)
@@ -51,179 +56,138 @@ def titulo_secao(titulo, subtitulo):
 # PÁGINA
 
 def mostrar_catalogo_usuario(generos, conteudos, token):
-    cabecalho_pagina(
-        "STREAMHUB",
-        "Catálogo",
-        "Explore filmes e séries disponíveis na plataforma."
-    )
 
-    titulo_secao(
-        "Encontre seu próximo conteúdo",
-        "Pesquise por título e filtre por tipo ou gênero."
-    )
+    aplicar_estilo_streaming()
 
-    with st.container(border=True):
-        col_busca, col_tipo, col_genero = st.columns(
-            [2, 1, 1],
-            gap="medium"
+    st.markdown("""
+    <style>
+    .block-container {
+        max-width: 100% !important;
+        padding-left: 48px !important;
+        padding-right: 48px !important;
+        padding-top: 32px !important;
+    }
+
+    @media (max-width: 700px) {
+        .block-container {
+            padding-left: 16px !important;
+            padding-right: 16px !important;
+        }
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # Cabeçalho do catálogo
+    st.markdown("""
+    <div class="stream-catalog-header">
+        <div class="stream-catalog-label">
+            STREAMHUB · CATÁLOGO
+        </div>
+        <div class="stream-catalog-title">
+            Explore o catálogo
+        </div>
+        <div class="stream-catalog-description">
+            Encontre sua próxima história.
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Pesquisa e filtros
+    col_busca, col_genero = st.columns([3, 1])
+
+    with col_busca:
+        busca = st.text_input(
+            "Pesquisar por título",
+            placeholder="Pesquisar filmes e séries...",
+            label_visibility="collapsed",
+            key="catalogo_busca"
         )
 
-        with col_busca:
-            busca = st.text_input(
-                "Pesquisar por título",
-                placeholder="Digite o nome do conteúdo..."
-            )
+    with col_genero:
+        genero_filtro = st.selectbox(
+            "Gênero",
+            ["Todos os gêneros"] + [g["nome"] for g in generos],
+            label_visibility="collapsed",
+            key="catalogo_genero"
+        )
 
-        with col_tipo:
-            tipo_filtro = st.selectbox(
-                "Tipo",
-                ["Todos", "Filme", "Série"]
-            )
-
-        with col_genero:
-            genero_filtro = st.selectbox(
-                "Gênero",
-                ["Todos"] + [g["nome"] for g in generos]
-            )
+    tipo_filtro = st.radio(
+        "Tipo de conteúdo",
+        ["Todos", "Filmes", "Séries"],
+        horizontal=True,
+        label_visibility="collapsed",
+        key="catalogo_tipo"
+    )
 
     tipo_db = {
         "Todos": None,
-        "Filme": "filme",
-        "Série": "serie"
+        "Filmes": "filme",
+        "Séries": "serie"
     }[tipo_filtro]
 
-    parametros = {}
+    # Filtra os conteúdos já carregados, sem novas requisições.
+    def normalizar(texto):
+        return "".join(c for c in unicodedata.normalize("NFKD", texto.casefold())
+                       if not unicodedata.combining(c))
 
-    if busca.strip():
-        parametros["busca"] = busca.strip()
+    def nomes_generos(conteudo):
+        valores = conteudo.get("generos") or []
+        if isinstance(valores, str):
+            valores = re.split(r"\s*(?:·|,)\s*", valores)
+        return {normalizar(g.strip()) for g in valores}
 
-    if tipo_db:
-        parametros["tipo"] = tipo_db
+    filtrados = [c for c in conteudos
+                 if (not busca.strip() or normalizar(busca.strip()) in normalizar(c["titulo"]))
+                 and (not tipo_db or c["tipo"] == tipo_db)
+                 and (genero_filtro == "Todos os gêneros"
+                      or normalizar(genero_filtro) in nomes_generos(c))]
 
-    if genero_filtro != "Todos":
-        id_genero = next(
-            g["id_genero"]
-            for g in generos
-            if g["nome"] == genero_filtro
-        )
-        parametros["id_genero"] = id_genero
+    # Quantidade de resultados
+    quantidade = len(filtrados)
 
-    endpoint = "/conteudos"
-
-    if parametros:
-        endpoint += f"?{urlencode(parametros)}"
-
-    try:
-        filtrados = fazer_requisicao(
-            "GET",
-            endpoint,
-            token=token
-        )
-
-    except ErroAPI as e:
-        st.error(f"Erro ao consultar catálogo: {e}")
-        return
-
-    st.write("")
-
-    titulo_secao(
-        "Resultados",
-        f"{len(filtrados)} conteúdo(s) encontrado(s)."
+    st.caption(
+        f"{quantidade} "
+        f"{'conteúdo encontrado' if quantidade == 1 else 'conteúdos encontrados'}"
     )
 
-    if filtrados:
-        df = pd.DataFrame(filtrados)
+    if not filtrados:
+        st.info("Nenhum conteúdo encontrado com esses filtros.")
+        return
 
-        df = df.rename(columns={
-            "titulo": "Título",
-            "tipo": "Tipo",
-            "ano_lancamento": "Ano",
-            "duracao_minutos": "Duração (min)",
-            "generos": "Gêneros",
-            "total_episodios": "Episódios"
-        })
+    # Grade de cartões
+    quantidade_colunas = 6
 
-        df["Tipo"] = df["Tipo"].map({
-            "filme": "🍿 Filme",
-            "serie": "📺 Série"
-        })
+    for inicio in range(0, quantidade, quantidade_colunas):
 
-        colunas = [
-            "Título", "Tipo", "Ano",
-            "Duração (min)", "Gêneros", "Episódios"
+        fileira = filtrados[
+            inicio:inicio + quantidade_colunas
         ]
 
-        st.dataframe(
-            df[colunas],
-            use_container_width=True,
-            hide_index=True
+        colunas = st.columns(
+            quantidade_colunas,
+            gap="medium"
         )
 
-    else:
-        st.info("Nenhum conteúdo encontrado com esses filtros.")
+        for coluna, conteudo in zip(colunas, fileira):
+            with coluna:
+                mostrar_cartao(conteudo)
 
-    series = [
-        c for c in filtrados
-        if c["tipo"] == "serie"
-    ]
+        st.write("")
 
-    st.write("")
-
-    titulo_secao(
-        "Episódios",
-        "Consulte os episódios disponíveis nas séries."
-    )
-
-    if not series:
-        st.info("Não há séries nos resultados atuais.")
-        return
-
-    opcoes_series = {
-        s["titulo"]: s["id_conteudo"]
-        for s in series
-    }
-
-    serie_selecionada = st.selectbox(
-        "Selecione uma série",
-        list(opcoes_series.keys()),
-        key="consulta_serie_usuario"
-    )
-
-    id_serie = opcoes_series[serie_selecionada]
-    try:
-        episodios = fazer_requisicao(
-            "GET",
-            f"/conteudos/{id_serie}/episodios",
-            token=token
-        )
-
-    except ErroAPI as e:
-        st.error(f"Erro ao consultar episódios: {e}")
-        return
-
-    if episodios:
-        df_ep = pd.DataFrame(episodios)
-
-        df_ep = df_ep.rename(columns={
-            "titulo": "Título",
-            "temporada": "Temporada",
-            "episodio": "Episódio",
-            "duracao_minutos": "Duração (min)"
-        })
-
-        st.dataframe(
-            df_ep[
-                ["Título", "Temporada", "Episódio", "Duração (min)"]
-            ],
-            use_container_width=True,
-            hide_index=True
-        )
-    else:
-        st.info("Esta série ainda não possui episódios.")
 
 def mostrar_catalogo(papel="admin"):
 
     token = st.session_state.get("token")
+
+    if papel != "admin":
+        try:
+            generos = consultar_catalogo("/generos", token, MODO_MOCK)
+            conteudos = consultar_catalogo("/conteudos", token, MODO_MOCK)
+        except ErroAPI as e:
+            st.error(f"Erro ao carregar o catálogo: {e}")
+            return
+        mostrar_catalogo_usuario(generos, conteudos, token)
+        return
 
     try:
         generos = fazer_requisicao(
@@ -242,9 +206,6 @@ def mostrar_catalogo(papel="admin"):
         st.error(f"Erro ao carregar o catálogo: {e}")
         return
 
-    if papel != "admin":
-        mostrar_catalogo_usuario(generos, conteudos, token)
-        return
 
     cabecalho_pagina(
         "GESTÃO",
@@ -501,6 +462,7 @@ def mostrar_catalogo(papel="admin"):
                                 )
 
                                 st.success("Conteúdo cadastrado com sucesso!")
+                                consultar_catalogo.clear()
                                 st.rerun()
 
                             except Exception as e:
@@ -619,6 +581,7 @@ def mostrar_catalogo(papel="admin"):
                                     )
 
                                     st.success("Conteúdo atualizado com sucesso!")
+                                    consultar_catalogo.clear()
                                     st.rerun()
 
                                 except Exception as e:
@@ -671,6 +634,7 @@ def mostrar_catalogo(papel="admin"):
                                 )
 
                                 st.success("Conteúdo excluído com sucesso!")
+                                consultar_catalogo.clear()
                                 st.rerun()
 
                             except Exception as e:
@@ -849,6 +813,7 @@ def mostrar_catalogo(papel="admin"):
                                     )
 
                                     st.success("Episódio cadastrado com sucesso!")
+                                    consultar_catalogo.clear()
                                     st.rerun()
 
                                 except Exception as e:
@@ -931,6 +896,7 @@ def mostrar_catalogo(papel="admin"):
                                             }
                                         )
                                         st.success("Episódio atualizado com sucesso!")
+                                        consultar_catalogo.clear()
                                         st.rerun()
                                     except Exception as e:
                                         st.error(f"Erro ao atualizar episódio: {e}")
@@ -980,6 +946,7 @@ def mostrar_catalogo(papel="admin"):
                                     token=token
                                 )
                                 st.success("Episódio excluído com sucesso!")
+                                consultar_catalogo.clear()
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"Erro ao excluir episódio: {e}")

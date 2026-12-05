@@ -35,9 +35,9 @@ def criar_usuario_teste(banco_limpo, nome="Usuario Teste"):
         cursor.close()
 
 
-def criar_filme():
+def criar_filme(titulo="Interestelar"):
     return conteudo_service.criar_conteudo(
-        titulo="Interestelar",
+        titulo=titulo,
         tipo="filme",
         ano_lancamento=2014,
         duracao_minutos=169,
@@ -135,46 +135,53 @@ def test_listar_historico_filtrando_usuario(banco_limpo):
 
 
 def test_listar_historico_com_limite(banco_limpo):
-    id_usuario = criar_usuario_teste(banco_limpo)
-    id_filme = criar_filme()
-
-    for progresso in (10, 20, 30):
-        historico_service.registrar_reproducao(
-            id_usuario, id_filme, progresso
-        )
-
-    resultado = historico_service.listar_historico(
-        id_usuario=id_usuario,
-        limite=2,
-    )
-
-    assert len(resultado) == 2
+    usuario = criar_usuario_teste(banco_limpo)
+    ids = [criar_filme(titulo) for titulo in ("Filme A", "Filme B", "Filme C")]
+    registros = [historico_service.registrar_reproducao(usuario, filme, 10,
+                 data_hora=datetime(2026, 1, i, 10)) for i, filme in enumerate(ids, 1)]
+    assert len(historico_service.listar_historico(id_usuario=usuario)) == 3
+    resultado = historico_service.listar_historico(id_usuario=usuario, limite=2)
+    assert [r["id_reproducao"] for r in resultado] == registros[::-1][:2]
 
 
 def test_listar_historico_ordenado_por_data(banco_limpo):
-    id_usuario = criar_usuario_teste(banco_limpo)
-    id_filme = criar_filme()
+    usuario = criar_usuario_teste(banco_limpo)
+    recente = historico_service.registrar_reproducao(usuario, criar_filme("Filme B"), 20,
+                  data_hora=datetime(2026, 1, 2, 10))
+    antigo = historico_service.registrar_reproducao(usuario, criar_filme("Filme A"), 10,
+                  data_hora=datetime(2026, 1, 1, 10))
+    resultado = historico_service.listar_historico(id_usuario=usuario)
+    assert [r["id_reproducao"] for r in resultado] == [recente, antigo]
 
-    historico_service.registrar_reproducao(
-        id_usuario,
-        id_filme,
-        10,
-        data_hora=datetime(2026, 1, 1, 10, 0),
-    )
 
-    historico_service.registrar_reproducao(
-        id_usuario,
-        id_filme,
-        20,
-        data_hora=datetime(2026, 1, 2, 10, 0),
-    )
+@pytest.mark.parametrize("serie", [False, True])
+def test_reproducao_consecutiva_e_alternancia(banco_limpo, serie):
+    usuario = criar_usuario_teste(banco_limpo)
+    outro = criar_usuario_teste(banco_limpo, "Outro Usuario")
+    if serie:
+        conteudo = criar_serie()
+        a = (conteudo, criar_episodio(conteudo))
+        b = (conteudo, episodio_service.criar_episodio(conteudo, "Segundo", 1, 2, 58))
+    else:
+        a = (criar_filme("Filme A"), None)
+        b = (criar_filme("Filme B"), None)
 
-    resultado = historico_service.listar_historico(
-        id_usuario=id_usuario
-    )
+    def registrar(alvo, progresso, dia, titular=usuario):
+        return historico_service.registrar_reproducao(titular, alvo[0], progresso,
+                   id_episodio=alvo[1], data_hora=datetime(2026, 1, dia, 10))
 
+    primeiro = registrar(a, 10, 1)
+    registrar(a, 15, 2, outro)
+    assert registrar(a, 20, 3) == primeiro
+    resultado = historico_service.listar_historico(id_usuario=usuario)
+    assert len(resultado) == 1
     assert resultado[0]["progresso_minutos"] == 20
-    assert resultado[1]["progresso_minutos"] == 10
+    assert resultado[0]["data_hora"] == datetime(2026, 1, 3, 10)
+    segundo = registrar(b, 25, 4)
+    terceiro = registrar(a, 30, 5)
+    assert len({primeiro, segundo, terceiro}) == 3
+    assert [r["id_reproducao"] for r in historico_service.listar_historico(usuario)] == [terceiro, segundo, primeiro]
+    assert historico_service.listar_historico(outro)[0]["progresso_minutos"] == 15
 
 
 def test_excluir_reproducao(banco_limpo):
@@ -278,3 +285,37 @@ def test_nao_permitir_progresso_negativo(banco_limpo):
         historico_service.registrar_reproducao(
             id_usuario, id_filme, -10
         )
+
+
+def test_reproducao_consecutiva_com_microssegundos(banco_limpo):
+    from datetime import datetime
+
+    id_usuario = criar_usuario_teste(banco_limpo)
+    id_filme = criar_filme()
+
+    primeira_data = datetime(2026, 1, 1, 10, 30, 0, 800000)
+    segunda_data = datetime(2026, 1, 1, 10, 30, 0, 900000)
+
+    id_primeira = historico_service.registrar_reproducao(
+        id_usuario,
+        id_filme,
+        60,
+        data_hora=primeira_data
+    )
+
+    id_segunda = historico_service.registrar_reproducao(
+        id_usuario,
+        id_filme,
+        100,
+        data_hora=segunda_data
+    )
+
+    assert id_primeira == id_segunda
+
+    historico = historico_service.listar_historico(
+        id_usuario=id_usuario
+    )
+
+    assert len(historico) == 1
+    assert historico[0]["progresso_minutos"] == 100
+    assert historico[0]["data_hora"] == segunda_data

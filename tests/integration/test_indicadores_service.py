@@ -85,15 +85,21 @@ def test_contagem_de_filmes_e_series(banco_limpo):
 
 def test_contagem_de_reproducoes(banco_limpo):
     id_usuario = criar_usuario_teste(banco_limpo)
-    id_filme = conteudo_service.criar_conteudo(
+
+    id_filme_1 = conteudo_service.criar_conteudo(
         "Interestelar", "filme", 2014, 169
     )
 
-    historico_service.registrar_reproducao(
-        id_usuario, id_filme, 60
+    id_filme_2 = conteudo_service.criar_conteudo(
+        "Matrix", "filme", 1999, 136
     )
+
     historico_service.registrar_reproducao(
-        id_usuario, id_filme, 100
+        id_usuario, id_filme_1, 60
+    )
+
+    historico_service.registrar_reproducao(
+        id_usuario, id_filme_2, 100
     )
 
     resultado = indicadores_service.obter_indicadores()
@@ -128,11 +134,13 @@ def test_ranking_de_conteudos_mais_reproduzidos(banco_limpo):
     historico_service.registrar_reproducao(
         id_usuario, id_filme_1, 60
     )
-    historico_service.registrar_reproducao(
-        id_usuario, id_filme_1, 100
-    )
+
     historico_service.registrar_reproducao(
         id_usuario, id_filme_2, 80
+    )
+
+    historico_service.registrar_reproducao(
+        id_usuario, id_filme_1, 100
     )
 
     resultado = indicadores_service.obter_indicadores()

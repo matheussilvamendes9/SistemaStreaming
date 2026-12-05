@@ -1,7 +1,7 @@
 """RF04 - CRUD de assinaturas (sem cobranca real)."""
 from datetime import date
 
-from database.connection import consultar, executar
+from database.connection import consultar, executar, transacao
 from database.erros import ErroAplicacao
 from services.plano_service import obter_plano
 from services.validators import (validar_data, validar_inteiro, validar_opcao,
@@ -71,9 +71,37 @@ def criar_assinatura(id_usuario, id_plano, data_inicio, data_termino=None,
 def atualizar_assinatura(id_assinatura, id_usuario, id_plano, data_inicio,
                          data_termino=None, status="ativa", valor=None):
     dados = _validar(id_usuario, id_plano, data_inicio, data_termino, status, valor)
-    executar(
-        "UPDATE assinatura SET id_usuario=%s, id_plano=%s, valor=%s, data_inicio=%s, "
-        "data_termino=%s, status=%s WHERE id_assinatura=%s", (*dados, id_assinatura))
+    with transacao() as cur:
+        cur.execute("SELECT * FROM assinatura WHERE id_assinatura=%s FOR UPDATE", (id_assinatura,))
+        atual = cur.fetchone()
+        if not atual:
+            raise ErroAplicacao("Assinatura nao encontrada.")
+        if id_plano != atual["id_plano"] or id_usuario != atual["id_usuario"]:
+            raise ErroAplicacao("Use a troca de plano; nao e permitido alterar o titular ou plano na edicao.")
+        cur.execute(
+            "UPDATE assinatura SET valor=%s, data_inicio=%s, data_termino=%s, status=%s WHERE id_assinatura=%s",
+            (*dados[2:], id_assinatura))
+
+
+def trocar_plano(id_assinatura, id_plano, id_usuario_autorizado=None):
+    id_plano = validar_inteiro(id_plano, "plano", 1)
+    hoje = date.today()
+    with transacao() as cur:
+        cur.execute("SELECT * FROM assinatura WHERE id_assinatura=%s FOR UPDATE", (id_assinatura,))
+        atual = cur.fetchone()
+        if not atual or (id_usuario_autorizado is not None and atual["id_usuario"] != id_usuario_autorizado):
+            raise ErroAplicacao("Assinatura nao encontrada ou acesso negado.")
+        if atual["status"] != "ativa" or hoje < atual["data_inicio"]:
+            raise ErroAplicacao("Somente assinaturas ativas ja iniciadas podem trocar de plano.")
+        if atual["id_plano"] == id_plano:
+            raise ErroAplicacao("Selecione um plano diferente do atual.")
+        cur.execute("SELECT valor FROM plano WHERE id_plano=%s FOR UPDATE", (id_plano,))
+        plano = cur.fetchone()
+        if not plano:
+            raise ErroAplicacao("Plano nao encontrado.")
+        cur.execute("UPDATE assinatura SET status='cancelada', data_termino=%s WHERE id_assinatura=%s", (hoje, id_assinatura))
+        cur.execute("INSERT INTO assinatura (id_usuario,id_plano,valor,data_inicio,data_termino,status) VALUES (%s,%s,%s,%s,NULL,'ativa')", (atual["id_usuario"], id_plano, plano["valor"], hoje))
+        return cur.lastrowid
 
 
 def encerrar_assinatura(id_assinatura, data_termino=None, status="cancelada"):

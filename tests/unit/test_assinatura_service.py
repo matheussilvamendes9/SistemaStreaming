@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+from unittest.mock import Mock
 
 from datetime import date
 from decimal import Decimal
@@ -345,29 +347,22 @@ def test_criar_assinatura_invalida_nao_executa_insert(monkeypatch):
 
 def test_atualizar_assinatura(monkeypatch):
     configurar_plano(monkeypatch)
+    cursor = Mock()
+    cursor.fetchone.return_value = {"id_usuario": 2, "id_plano": 1}
 
-    chamada = {}
+    @contextmanager
+    def transacao_fake():
+        yield cursor
 
-    def executar_fake(sql, params):
-        chamada["sql"] = sql
-        chamada["params"] = params
-
-    monkeypatch.setattr(service, "executar", executar_fake)
-
-    service.atualizar_assinatura(
-        10, 2, 1, DATA_INICIO
-    )
-
-    assert "UPDATE assinatura SET" in chamada["sql"]
-    assert chamada["params"] == (
-        2,
-        1,
-        Decimal("20.00"),
-        DATA_INICIO,
-        None,
-        "ativa",
-        10,
-    )
+    monkeypatch.setattr(service, "transacao", transacao_fake)
+    service.atualizar_assinatura(10, 2, 1, DATA_INICIO)
+    assert cursor.execute.call_count == 2
+    sql, params = cursor.execute.call_args_list[0].args
+    assert "FOR UPDATE" in sql
+    assert params == (10,)
+    sql, params = cursor.execute.call_args_list[1].args
+    assert "UPDATE assinatura SET" in sql
+    assert params == (Decimal("20.00"), DATA_INICIO, None, "ativa", 10)
 
 
 def test_atualizar_assinatura_invalida_nao_executa_update(monkeypatch):

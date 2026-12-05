@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS historico_reproducao (
     id_reproducao INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     id_usuario INT UNSIGNED NOT NULL,
     id_conteudo INT UNSIGNED NOT NULL,
-    data_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    data_hora DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     progresso_minutos DECIMAL(10,2) NOT NULL DEFAULT 0,
     id_episodio INT UNSIGNED NULL,
     CONSTRAINT ck_historico_progresso CHECK (progresso_minutos >= 0),

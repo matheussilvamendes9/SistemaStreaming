@@ -43,6 +43,24 @@ def registrar_reproducao(id_usuario, id_conteudo, progresso_minutos,
     if duracao and progresso > duracao:
         raise ErroAplicacao(f"O progresso nao pode ultrapassar a duracao ({duracao} min).")
 
+    ultimas = consultar(
+        "SELECT id_reproducao, id_conteudo, id_episodio, (data_hora <= %s) AS cronologico "
+        "FROM historico_reproducao WHERE id_usuario = %s "
+        "ORDER BY data_hora DESC, id_reproducao DESC LIMIT 1",
+        (data_hora, id_usuario))
+
+    if ultimas:
+        ultima = ultimas[0]
+        if (ultima["id_conteudo"] == id_conteudo
+                and ultima["id_episodio"] == id_episodio
+                and ultima["cronologico"]):
+            executar(
+                "UPDATE historico_reproducao "
+                "SET data_hora = %s, progresso_minutos = %s "
+                "WHERE id_reproducao = %s AND id_usuario = %s",
+                (data_hora, progresso, ultima["id_reproducao"], id_usuario))
+            return ultima["id_reproducao"]
+
     return executar(
         "INSERT INTO historico_reproducao "
         "(id_usuario, id_conteudo, id_episodio, data_hora, progresso_minutos) "

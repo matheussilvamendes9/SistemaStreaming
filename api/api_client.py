@@ -5,7 +5,7 @@ from urllib.parse import urlparse, parse_qs
 from mocks import catalogo_mock
 
 # API_URL = "http://localhost:8000/api/v1"
-API_URL = "http://127.0.0.1:8000/api/v1"
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8000/api/v1")
 MODO_MOCK = os.getenv("STREAMHUB_MOCK", "0") == "1"
 
 # Mantém uma sessão HTTP por thread, permitindo reutilizar conexões.

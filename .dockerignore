@@ -1,0 +1,12 @@
+.git
+.github
+venv
+.venv
+__pycache__
+*.pyc
+.env
+.vscode
+tests
+.pytest_cache
+database/*.pdf
+database/*.svg

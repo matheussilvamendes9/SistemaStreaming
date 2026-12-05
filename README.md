@@ -1,12 +1,8 @@
 # StreamHub — Sistema de Gerenciamento de Streaming
 
-O **StreamHub** é um sistema acadêmico de gerenciamento de uma plataforma de streaming, desenvolvido em Python com Streamlit, FastAPI e MySQL.
+O **StreamHub** é um sistema acadêmico de gerenciamento de uma plataforma de streaming, desenvolvido em Python com Streamlit, FastAPI e MySQL, e executado em containers Docker.
 
 A aplicação possui uma área administrativa, destinada ao gerenciamento de usuários, conteúdos, assinaturas e histórico de reprodução, e uma área do assinante, que apresenta uma interface inspirada em plataformas de streaming, com banners, carrosséis, pôsteres e informações sobre filmes, séries e episódios.
-
-O projeto também contempla um módulo de análise de dados baseado em informações públicas do IMDb.
-
-O sistema utiliza dois bancos de dados principais com finalidades distintas: um banco operacional, responsável pelas informações do StreamHub, e um banco analítico, destinado à exploração de dados do mercado audiovisual.
 
 ## Funcionalidades
 
@@ -42,24 +38,7 @@ O sistema utiliza dois bancos de dados principais com finalidades distintas: um 
 - Visualização das informações do perfil.
 - Encerramento da sessão.
 
-### Banco analítico — IMDb
-
-O módulo de análise utiliza dados públicos disponibilizados pelo IMDb para apresentar informações sobre produções audiovisuais.
-
-Entre as análises previstas no módulo estão:
-
-- Indicadores gerais dos dados importados.
-- Comparação entre tipos de produção.
-- Distribuição das notas dos títulos.
-- Evolução da quantidade de produções ao longo dos anos.
-- Análise da duração média das produções.
-- Ranking de filmes por gênero, considerando um mínimo de votos.
-
-A integração do módulo analítico com a versão atual do sistema deve ser validada separadamente.
-
 ## Regras de negócio
-
-O sistema implementa regras para garantir a consistência das informações armazenadas no banco operacional:
 
 - Cada assinante deve selecionar um plano durante o cadastro.
 - O cadastro do assinante e a criação de sua assinatura inicial são realizados em uma única transação.
@@ -70,7 +49,6 @@ O sistema implementa regras para garantir a consistência das informações arma
 - Uma série não pode possuir episódios duplicados na mesma temporada e posição.
 - Reproduções consecutivas do mesmo filme ou episódio, realizadas pelo mesmo usuário, atualizam o registro anterior.
 - A reprodução de um conteúdo ou episódio diferente gera um novo registro no histórico.
-- Os horários de reprodução possuem precisão de microssegundos, utilizando DATETIME(6).
 - A exclusão de registros respeita os relacionamentos e as restrições de integridade definidos no banco de dados.
 
 ## Tecnologias utilizadas
@@ -86,53 +64,39 @@ O sistema implementa regras para garantir a consistência das informações arma
 | Pydantic | Validação dos dados da API |
 | bcrypt | Hash de senhas |
 | JWT | Autenticação e controle de acesso |
-| Requests | Comunicação entre frontend e backend |
 | Pandas | Manipulação de dados |
 | Altair | Visualização de dados |
 | python-dotenv | Gerenciamento de variáveis de ambiente |
 | Pytest | Testes automatizados |
-| GitHub Actions | Integração contínua |
-| IMDb Datasets | Fonte dos dados analíticos |
+| Docker e Docker Compose | Execução containerizada do projeto |
 
 ## Arquitetura da aplicação
 
-O StreamHub utiliza uma arquitetura em camadas, separando a interface, a comunicação HTTP, as regras de negócio e o acesso ao banco de dados.
+O StreamHub utiliza uma arquitetura em camadas, executada em três containers Docker.
 
 ```text
 ┌──────────────────────────────┐
 │          Usuário             │
 │ Administrador ou Assinante   │
 └──────────────┬───────────────┘
-               │
+               │ navegador (porta 8501)
                ▼
 ┌──────────────────────────────┐
-│          Frontend            │
-│          Streamlit           │
+│   Container: frontend        │
+│   Streamlit                  │
 └──────────────┬───────────────┘
-               │ HTTP / REST
-               │ JWT
+               │ HTTP / REST + JWT
                ▼
 ┌──────────────────────────────┐
-│           Backend            │
-│           FastAPI            │
-└──────────────┬───────────────┘
-               │
-               ▼
-┌──────────────────────────────┐
-│          Serviços            │
-│      Regras de negócio       │
-└──────────────┬───────────────┘
-               │
-               ▼
-┌──────────────────────────────┐
-│       Camada de conexão      │
-│    mysql-connector-python    │
+│   Container: api             │
+│   FastAPI + serviços         │
+│   (regras de negócio)        │
 └──────────────┬───────────────┘
                │ SQL
                ▼
 ┌──────────────────────────────┐
-│            MySQL             │
-│         streaming_db         │
+│   Container: db              │
+│   MySQL 8.0 (streaming_db)   │
 └──────────────────────────────┘
 ```
 
@@ -141,400 +105,138 @@ O fluxo operacional ocorre da seguinte maneira:
 1. O usuário interage com a interface Streamlit.
 2. O frontend envia requisições HTTP para a API FastAPI.
 3. A API valida os dados, a autenticação e as permissões do usuário.
-4. Os serviços executam as regras de negócio.
-5. A camada de conexão realiza as operações no MySQL.
-6. A API retorna os resultados ao frontend.
-7. A interface apresenta as informações ao usuário.
+4. Os serviços executam as regras de negócio e acessam o MySQL.
+5. A API retorna os resultados ao frontend, que apresenta as informações.
 
-A comunicação entre o frontend e o backend ocorre por meio de uma API REST, evitando o acesso direto do frontend operacional ao banco de dados.
+O frontend não acessa o banco de dados diretamente; toda a comunicação passa pela API.
 
 ## Organização do projeto
 
 ```text
 SistemaStreaming/
 │
-├── .github/
-│   └── workflows/
-│
-├── api/
-│   ├── routers/
-│   │   ├── auth.py
-│   │   ├── usuarios.py
-│   │   ├── catalogo.py
-│   │   ├── assinaturas.py
-│   │   ├── historico.py
-│   │   ├── indicadores.py
-│   │   └── planos.py
-│   ├── api_client.py
-│   ├── config.py
-│   ├── dependencies.py
-│   ├── errors.py
-│   ├── main.py
-│   ├── schemas.py
-│   └── security.py
-│
-├── assets/
-│   ├── banners/
-│   └── posters/
-│
-├── components/
-│   ├── login.py
-│   ├── inicio.py
-│   ├── usuarios.py
-│   ├── catalogo.py
-│   ├── assinaturas.py
-│   ├── historico.py
-│   ├── metadados.py
-│   └── visual_streaming.py
-│
-├── database/
+├── api/                    # API FastAPI (rotas, schemas, segurança)
+├── assets/                 # Pôsteres e banners
+├── components/             # Telas do Streamlit
+├── database/               # Conexão e scripts SQL
 │   ├── connection.py
 │   ├── criar_tabelas.sql
-│   ├── criar_tabelas_testes.sql
-│   ├── popular_catalogo.sql
-│   ├── data_base_B.py
-│   └── erros.py
-│
+│   └── popular_catalogo.sql
+├── docker/
+│   └── db/
+│       ├── Dockerfile      # Imagem do MySQL com os scripts de inicialização
+│       └── 00_criar_bancos.sql
 ├── mocks/
-│   └── catalogo_mock.py
-│
 ├── scripts/
-│   ├── criar_admin.py
-│   └── migrar_usuario.py
-│
-├── services/
-│   ├── auth_service.py
-│   ├── acesso_service.py
-│   ├── usuario_service.py
-│   ├── catalogo_service.py
-│   ├── assinatura_service.py
-│   ├── historico_service.py
-│   └── ...
-│
+├── services/               # Regras de negócio
 ├── tests/
-│   ├── integration/
-│   ├── unit/
-│   ├── test_auth.py
-│   └── test_rotas_auth.py
 │
-├── .env
-├── .gitignore
+├── .dockerignore
+├── .env                    # Não versionado
+├── .env.exemplo
 ├── app.py
-├── pytest.ini
+├── docker-compose.yml
+├── Dockerfile
 ├── requirements.txt
 └── README.md
 ```
 
-Alguns arquivos e diretórios auxiliares foram omitidos para simplificar a visualização. O arquivo `.env` deve ser criado localmente e não é versionado no Git.
+*Alguns arquivos e diretórios auxiliares foram omitidos para simplificar a visualização.*
 
 ## Como executar o projeto
 
+O projeto é executado com Docker. Não é necessário instalar Python nem MySQL na máquina.
+
 ### 1. Pré-requisitos
 
-Antes de iniciar, é necessário ter instalado:
-
-- Python 3.10 ou superior.
-- MySQL Server, preferencialmente MySQL 8.4.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado e em execução (no Windows, com o backend WSL 2).
 - Git.
-- MySQL Workbench (opcional).
 
-Certifique-se de que o serviço do MySQL esteja em execução antes de iniciar a aplicação.
+Para conferir a instalação:
+
+```bash
+docker --version
+docker compose version
+```
 
 ### 2. Clonar o repositório
 
-Abra um terminal e execute:
-
 ```bash
 git clone -b integracao https://github.com/matheussilvamendes9/SistemaStreaming.git
-```
-
-Entre na pasta do projeto:
-
-```bash
 cd SistemaStreaming
 ```
 
-Caso já possua o repositório clonado, atualize a branch de integração:
+### 3. Configurar o arquivo `.env`
+
+Copie o arquivo de exemplo e preencha os valores.
+
+Linux ou macOS:
 
 ```bash
-git switch integracao
-git pull --ff-only origin integracao
+cp .env.exemplo .env
 ```
 
-Antes de trocar de branch, certifique-se de que não possui alterações locais que precisem ser preservadas.
-
-### 3. Criar um ambiente virtual
-
-Recomenda-se utilizar um ambiente virtual para instalar as dependências isoladamente.
-
-No Windows:
+Windows (PowerShell):
 
 ```powershell
-python -m venv venv
+Copy-Item .env.exemplo .env
 ```
 
-Ative o ambiente utilizando o PowerShell:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Caso utilize o Prompt de Comando:
-
-```cmd
-venv\Scripts\activate
-```
-
-No Linux ou macOS:
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
-```
-
-### 4. Instalar as dependências
-
-Com o ambiente virtual ativado, execute:
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-Para verificar possíveis incompatibilidades entre as dependências:
-
-```bash
-python -m pip check
-```
-
-### 5. Configurar os bancos de dados
-
-O projeto utiliza os seguintes bancos MySQL:
-
-| Banco | Finalidade |
-|---|---|
-| streaming_db | Informações operacionais do StreamHub |
-| analise_db | Dados analíticos do IMDb |
-| streaming_test_db | Ambiente isolado para testes automatizados |
-
-O banco `streaming_test_db` é necessário apenas para a execução dos testes de integração.
-
-#### 5.1. Criar os bancos
-
-Acesse o MySQL utilizando uma conta com permissões administrativas e execute:
-
-```sql
-CREATE DATABASE IF NOT EXISTS streaming_db
-    CHARACTER SET utf8mb4;
-
-CREATE DATABASE IF NOT EXISTS analise_db
-    CHARACTER SET utf8mb4;
-
-CREATE DATABASE IF NOT EXISTS streaming_test_db
-    CHARACTER SET utf8mb4;
-```
-
-#### 5.2. Criar as tabelas do banco operacional
-
-Execute o arquivo:
-
-```text
-database/criar_tabelas.sql
-```
-
-O script é responsável pela criação das tabelas, restrições de integridade, triggers e registros iniciais necessários ao funcionamento do sistema.
-
-O arquivo pode ser executado pelo MySQL Workbench ou pelo cliente de linha de comando do MySQL.
-
-Exemplo utilizando o cliente MySQL:
-
-```sql
-SOURCE C:/caminho/SistemaStreaming/database/criar_tabelas.sql;
-```
-
-Substitua o caminho pelo diretório em que o projeto foi clonado.
-
-#### 5.3. Criar um usuário para a aplicação
-
-Por segurança, recomenda-se utilizar uma conta específica para o StreamHub, em vez da conta root do MySQL.
-
-```sql
-CREATE USER IF NOT EXISTS 'streamhub_app'@'localhost'
-IDENTIFIED BY 'substitua_por_uma_senha_segura';
-
-GRANT SELECT, INSERT, UPDATE, DELETE
-ON streaming_db.*
-TO 'streamhub_app'@'localhost';
-
-GRANT SELECT, INSERT, UPDATE, DELETE
-ON streaming_test_db.*
-TO 'streamhub_app'@'localhost';
-```
-
-As permissões do banco de testes são necessárias apenas para quem pretende executar os testes de integração.
-
-A configuração de permissões do banco analítico deve considerar as operações exigidas pelo módulo de análise.
-
-#### 5.4. Atualizar bancos já existentes
-
-Caso o banco operacional tenha sido criado antes da integração atual, é necessário atualizar a precisão da coluna `data_hora` da tabela `historico_reproducao`.
-
-Realize um backup do banco antes de executar alterações estruturais.
-
-```sql
-ALTER TABLE streaming_db.historico_reproducao
-MODIFY COLUMN data_hora DATETIME(6)
-NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
-```
-
-Caso o banco de testes também já esteja configurado:
-
-```sql
-ALTER TABLE streaming_test_db.historico_reproducao
-MODIFY COLUMN data_hora DATETIME(6)
-NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
-```
-
-Essa atualização preserva os registros existentes e permite que novos horários sejam armazenados com precisão de microssegundos.
-
-Não é necessário recriar o banco operacional para aplicar essa alteração.
-
-Instalações novas que utilizarem os scripts SQL atualizados já possuirão essa configuração.
-
-### 6. Popular o catálogo inicial
-
-O projeto disponibiliza um script opcional para inserir conteúdos de demonstração no banco operacional:
-
-```text
-database/popular_catalogo.sql
-```
-
-O script inclui:
-
-- 11 filmes.
-- 7 séries.
-- 18 episódios.
-- Associações entre conteúdos e gêneros.
-- Um gênero adicional.
-
-Os conteúdos inseridos possuem correspondência com os pôsteres, banners e metadados disponibilizados no frontend.
-
-Para executar pelo cliente MySQL:
-
-```sql
-SOURCE C:/caminho/SistemaStreaming/database/popular_catalogo.sql;
-```
-
-**Importante:** execute esse script apenas em um banco recém-configurado, com os registros iniciais do script de criação das tabelas e sem conteúdos cadastrados.
-
-O script utiliza identificadores fixos e não deve ser executado repetidamente em um banco já populado.
-
-### 7. Configurar as variáveis de ambiente
-
-Na raiz do projeto, crie um arquivo chamado `.env`.
-
-Exemplo de configuração:
+Conteúdo do `.env`:
 
 ```env
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=streamhub_app
-DB_PASSWORD=sua_senha_segura
-
-DB_STREAMING_NAME=streaming_db
-DB_ANALISE_NAME=analise_db
-
-JWT_SECRET=substitua_por_uma_chave_secreta_segura
-JWT_ALGORITHM=HS256
+DB_PASSWORD=sua_senha_para_o_usuario_da_aplicacao
+MYSQL_ROOT_PASSWORD=sua_senha_para_o_root
+JWT_SECRET=chave_com_pelo_menos_32_caracteres
 JWT_EXPIRA_MINUTOS=60
-
-CORS_ORIGINS=http://localhost:8501
-
-STREAMHUB_MOCK=0
 ```
 
-Substitua a senha pela senha configurada para o usuário do MySQL.
+| Variável | Finalidade |
+|---|---|
+| `DB_PASSWORD` | Senha do usuário `streamhub_app`, utilizado pela aplicação |
+| `MYSQL_ROOT_PASSWORD` | Senha do usuário `root` do MySQL do container (padrão: `root_dev`) |
+| `JWT_SECRET` | Chave de assinatura dos tokens (mínimo de 32 caracteres) |
+| `JWT_EXPIRA_MINUTOS` | Tempo de validade dos tokens |
 
-A variável `JWT_SECRET` deve possuir pelo menos 32 caracteres. Uma chave aleatória pode ser gerada utilizando:
+O host do banco, o nome do banco, o usuário e o endereço da API são definidos pelo próprio `docker-compose.yml`. Para gerar o `JWT_SECRET`:
 
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Copie a chave gerada para o campo `JWT_SECRET` do arquivo `.env`.
+**Importante:** não compartilhe o arquivo `.env` nem o envie ao GitHub.
 
-| Variável | Finalidade |
+### 4. Subir os containers
+
+Na raiz do projeto:
+
+```bash
+docker compose up --build
+```
+
+Na primeira execução, o Docker baixa as imagens, instala as dependências e inicializa o banco, o que pode levar alguns minutos. O MySQL executa automaticamente, nesta ordem:
+
+1. `docker/db/00_criar_bancos.sql`: prepara os bancos e as permissões do usuário da aplicação.
+2. `database/criar_tabelas.sql`: cria as tabelas, restrições, triggers, planos e contas iniciais.
+3. `database/popular_catalogo.sql`: insere o catálogo de demonstração (11 filmes, 7 séries e 18 episódios).
+
+A API só inicia depois que o banco estiver saudável, e o frontend só inicia depois da API.
+
+Para executar em segundo plano:
+
+```bash
+docker compose up -d --build
+```
+
+### 5. Acessar o sistema
+
+| Serviço | Endereço |
 |---|---|
-| DB_HOST | Endereço do servidor MySQL |
-| DB_PORT | Porta do MySQL |
-| DB_USER | Usuário do banco de dados |
-| DB_PASSWORD | Senha do banco de dados |
-| DB_STREAMING_NAME | Nome do banco operacional |
-| DB_ANALISE_NAME | Nome do banco analítico |
-| JWT_SECRET | Chave utilizada na assinatura dos tokens |
-| JWT_ALGORITHM | Algoritmo utilizado nos tokens JWT |
-| JWT_EXPIRA_MINUTOS | Tempo de validade dos tokens |
-| CORS_ORIGINS | Origens permitidas pela configuração CORS |
-| STREAMHUB_MOCK | Ativação ou desativação do modo de demonstração |
+| Sistema (frontend) | http://localhost:8501 |
+| API | http://localhost:8000 |
+| Documentação da API | http://localhost:8000/docs |
 
-**Importante:** não compartilhe o arquivo `.env`, senhas, chaves JWT ou tokens de autenticação. O arquivo `.env` está incluído no `.gitignore` e não deve ser enviado ao GitHub.
-
-### 8. Executar o backend
-
-Abra um terminal na raiz do projeto, com o ambiente virtual ativado, e execute:
-
-```bash
-python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
-```
-
-O backend ficará disponível no endereço:
-
-```text
-http://127.0.0.1:8000
-```
-
-A documentação interativa da API, gerada automaticamente pelo FastAPI, estará disponível em:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-As rotas da API utilizam o prefixo:
-
-```text
-/api/v1
-```
-
-Mantenha esse terminal aberto enquanto estiver utilizando a aplicação.
-
-### 9. Executar o frontend
-
-Abra um segundo terminal na raiz do projeto e ative novamente o ambiente virtual.
-
-No PowerShell:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-Execute:
-
-```bash
-python -m streamlit run app.py
-```
-
-A aplicação estará disponível no navegador, normalmente no endereço:
-
-```text
-http://localhost:8501
-```
-
-Caso o navegador não abra automaticamente, copie o endereço apresentado no terminal.
-
-Para o funcionamento completo do sistema, o MySQL, o backend FastAPI e o frontend Streamlit devem permanecer em execução simultaneamente.
-
-### 10. Acessar o sistema
-
-O script de criação das tabelas disponibiliza contas iniciais para desenvolvimento e demonstração.
+O banco é criado com contas iniciais para desenvolvimento e demonstração:
 
 | Perfil | E-mail | Senha |
 |---|---|---|
@@ -543,224 +245,62 @@ O script de criação das tabelas disponibiliza contas iniciais para desenvolvim
 
 Essas credenciais são destinadas exclusivamente ao ambiente acadêmico de desenvolvimento. Não devem ser utilizadas em ambientes públicos ou de produção.
 
-Também é possível criar uma conta administrativa utilizando o script:
+## Comandos úteis
 
-```bash
-python -m scripts.criar_admin
-```
+| Comando | Função |
+|---|---|
+| `docker compose ps` | Lista os containers e o estado de cada um |
+| `docker compose logs -f api` | Acompanha os logs da API (também `db` e `frontend`) |
+| `docker compose stop` | Pausa os containers, mantendo os dados |
+| `docker compose down` | Remove os containers, mantendo os dados do banco |
+| `docker compose down -v` | Remove os containers **e apaga o banco de dados** |
+| `docker compose up -d --build` | Reconstrói as imagens após alterar o código |
 
-O script solicita as informações necessárias para a criação ou atualização da conta administrativa.
+## Acessar o banco de dados
 
-## Modo de demonstração
+O MySQL do container fica disponível na porta **3307** do computador, para não conflitar com um MySQL instalado localmente na porta 3306.
 
-O frontend possui um modo mock que permite demonstrar parte da interface do assinante sem a necessidade de executar o backend e o MySQL.
-
-Para ativar esse modo, configure:
-
-```env
-STREAMHUB_MOCK=1
-```
-
-Execute o frontend normalmente:
-
-```bash
-python -m streamlit run app.py
-```
-
-Utilize a seguinte conta de demonstração:
+Pelo MySQL Workbench, crie uma conexão com:
 
 | Campo | Valor |
 |---|---|
-| E-mail | teste@streamhub.com |
-| Senha | teste123 |
+| Hostname | `127.0.0.1` |
+| Port | `3307` |
+| Username | `root` (senha `MYSQL_ROOT_PASSWORD`) ou `streamhub_app` (senha `DB_PASSWORD`) |
 
-O modo mock utiliza dados simulados e não contempla todas as funcionalidades administrativas e operacionais.
+Pelo terminal:
 
-Para retornar ao funcionamento completo do sistema, configure:
-
-```env
-STREAMHUB_MOCK=0
+```bash
+docker exec -it streamhub_db mysql -uroot -p
 ```
 
-Reinicie o frontend após alterar o modo de execução. Caso a variável também tenha sido definida diretamente no terminal, certifique-se de que seu valor corresponda ao modo desejado.
-
-## Testes automatizados
-
-O projeto utiliza Pytest para validar as regras de negócio, a integração com o banco de dados, a autenticação e a autorização.
-
-Os testes estão organizados em três grupos:
-
-- Testes unitários dos serviços.
-- Testes de integração com o MySQL.
-- Testes de autenticação e autorização da API.
-
-### 1. Preparar o banco de testes
-
-Certifique-se de que o banco `streaming_test_db` foi criado e execute:
-
-```text
-database/criar_tabelas_testes.sql
-```
-
-Exemplo:
+Exemplo de consulta para conferir o catálogo:
 
 ```sql
-SOURCE C:/caminho/SistemaStreaming/database/criar_tabelas_testes.sql;
+USE streaming_db;
+SELECT id_conteudo, titulo, tipo FROM conteudo;
 ```
 
-O usuário configurado no `.env` deve possuir permissões de consulta, inserção, atualização e exclusão nesse banco.
+## Solução de problemas
 
-**Atenção:** os testes de integração realizam operações de limpeza, inserção, atualização e exclusão de registros. Nunca utilize o banco operacional como banco de testes.
-
-### 2. Configurar o terminal de testes
-
-Abra um terminal separado, ative o ambiente virtual e configure a variável de ambiente para utilizar o banco de testes.
-
-No PowerShell:
-
-```powershell
-$env:DB_STREAMING_NAME = "streaming_test_db"
-```
-
-No Prompt de Comando:
-
-```cmd
-set DB_STREAMING_NAME=streaming_test_db
-```
-
-No Linux ou macOS:
-
-```bash
-export DB_STREAMING_NAME=streaming_test_db
-```
-
-### 3. Executar todos os testes
-
-```bash
-python -m pytest tests -q
-```
-
-Para uma execução detalhada:
-
-```bash
-python -m pytest tests -v
-```
-
-### 4. Executar grupos específicos
-
-Testes unitários:
-
-```bash
-python -m pytest tests/unit -v
-```
-
-Testes de integração:
-
-```bash
-python -m pytest tests/integration -v
-```
-
-Testes de autenticação e autorização:
-
-```bash
-python -m pytest tests/test_auth.py tests/test_rotas_auth.py -v
-```
-
-### 5. Resultados da validação
-
-Na consolidação da integração entre frontend, backend e banco de dados, foram obtidos os seguintes resultados locais:
-
-| Categoria | Testes aprovados |
-|---|---:|
-| Testes unitários dos serviços | 213 |
-| Testes de integração | 91 |
-| Testes de autenticação e autorização | 42 |
-| **Total** | **346** |
-
-```text
-346 passed, 1 warning in 10.89s
-```
-
-Todos os testes locais foram aprovados. O aviso registrado está relacionado à depreciação do httpx no TestClient e não comprometeu os resultados.
-
-O projeto também utiliza GitHub Actions para integração contínua. O workflow associado ao Pull Request de integração do frontend foi concluído com sucesso.
-
-### 6. Restaurar o ambiente após os testes
-
-Após finalizar os testes, remova a variável temporária para voltar a utilizar as configurações do arquivo `.env`.
-
-No PowerShell:
-
-```powershell
-Remove-Item Env:DB_STREAMING_NAME -ErrorAction SilentlyContinue
-```
-
-No Prompt de Comando:
-
-```cmd
-set DB_STREAMING_NAME=
-```
-
-No Linux ou macOS:
-
-```bash
-unset DB_STREAMING_NAME
-```
-
-## Documentação da API
-
-Com o backend em execução, acesse:
-
-```text
-http://127.0.0.1:8000/docs
-```
-
-A documentação permite consultar os endpoints disponíveis, seus parâmetros, formatos de requisição e respostas.
-
-Os principais grupos de rotas são:
-
-| Grupo | Finalidade |
+| Problema | Solução |
 |---|---|
-| /auth | Autenticação e cadastro |
-| /usuarios | Gerenciamento de usuários |
-| /conteudos | Gerenciamento e consulta do catálogo |
-| /generos | Consulta e gerenciamento de gêneros |
-| /planos | Consulta e gerenciamento de planos |
-| /assinaturas | Gerenciamento de assinaturas |
-| /historico | Histórico de reprodução |
-| /indicadores | Indicadores administrativos |
-
-As rotas protegidas utilizam autenticação por token JWT no formato Bearer.
-
-## Banco analítico — IMDb
-
-Os dados analíticos são obtidos a partir dos conjuntos de dados públicos disponibilizados pelo IMDb:
-
-https://datasets.imdbws.com/
-
-O banco `analise_db` é independente do banco operacional `streaming_db`.
-
-A importação dos dados analíticos deve ser realizada de acordo com os scripts e procedimentos específicos do módulo de análise de dados.
-
-A configuração e a validação completa desse módulo não fazem parte do procedimento de integração operacional descrito neste documento.
+| Erro de porta em uso (8000, 8501 ou 3307) | Encerre o programa que ocupa a porta (por exemplo, um `streamlit` ou `uvicorn` iniciado manualmente) ou altere a porta externa no `docker-compose.yml`. |
+| `docker` não é reconhecido no terminal | Abra um novo terminal após instalar o Docker Desktop. Se persistir, adicione a pasta `resources\bin` do Docker ao PATH. |
+| Erro de conexão com o daemon do Docker | Abra o Docker Desktop e aguarde a mensagem "Engine running". |
+| Access denied ao conectar no MySQL | Use `root` com `MYSQL_ROOT_PASSWORD` (padrão `root_dev`) ou `streamhub_app` com `DB_PASSWORD`. |
+| A tela não mostra conteúdos ou imagens | Confira se o catálogo foi carregado (18 conteúdos na tabela `conteudo`) e atualize a página. Os pôsteres são associados pelo título do conteúdo. |
+| O banco não foi populado | Os scripts SQL só rodam na primeira inicialização. Execute `docker compose down -v` e suba novamente. |
 
 ## Observações
 
+- Os scripts SQL são executados **somente na primeira inicialização**, quando o volume do banco está vazio. Para recarregá-los após alterar um arquivo `.sql`, execute `docker compose down -v` e suba novamente.
+- As senhas definidas no `.env` só são aplicadas quando o banco é criado. Se alterar `DB_PASSWORD` ou `MYSQL_ROOT_PASSWORD` depois, recrie o volume com `docker compose down -v`.
+- Os dados do MySQL ficam no volume `mysql_data` e permanecem após `docker compose down`.
+- Dentro da rede do Docker, o frontend acessa a API pelo endereço `http://api:8000/api/v1`, definido pela variável `API_URL`.
+- O arquivo `.dockerignore` impede que `.env`, `venv`, `.git` e arquivos temporários sejam copiados para as imagens.
 - O StreamHub possui finalidade acadêmica e não implementa a transmissão real de vídeos.
 - O módulo de assinaturas gerencia registros e planos, sem integração com gateways de pagamento.
-- Os dados do IMDb são utilizados para análises do mercado audiovisual e não representam o comportamento dos usuários do StreamHub.
 - Os pôsteres e banners são armazenados localmente no diretório `assets`.
-- Os metadados visuais complementares são definidos no frontend.
 - Conteúdos cadastrados posteriormente podem não possuir pôsteres, banners ou sinopses personalizadas.
-- O modo mock é destinado à demonstração da interface e não substitui o funcionamento completo do backend.
 - O cache do catálogo possui duração de 30 segundos, reduzindo requisições repetidas à API.
-- As credenciais iniciais são destinadas exclusivamente ao desenvolvimento.
-- O arquivo `.env` deve permanecer fora do controle de versão.
-
-## Status do projeto
-
-A integração entre o frontend Streamlit, o backend FastAPI e o banco operacional MySQL foi concluída na branch `integracao`.
-
-A versão integrada foi validada por meio de testes manuais das áreas administrativa e do assinante, testes automatizados locais e integração contínua com GitHub Actions.
-
-O projeto permanece em desenvolvimento acadêmico.

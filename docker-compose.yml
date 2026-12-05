@@ -1,0 +1,67 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: docker/db/Dockerfile
+    container_name: streamhub_db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_dev}
+      MYSQL_DATABASE: streaming_db
+      MYSQL_USER: streamhub_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+    ports:
+      - "3307:3306"   # acesso externo opcional (Workbench). Troque/remova se quiser.
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  api:
+    build: .
+    container_name: streamhub_api
+    restart: unless-stopped
+    command: python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: streamhub_app
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_STREAMING_NAME: streaming_db
+      DB_ANALISE_NAME: analise_db
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET (min. 32 caracteres) no .env}
+      JWT_EXPIRA_MINUTOS: ${JWT_EXPIRA_MINUTOS:-60}
+      CORS_ORIGINS: http://localhost:8501
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build: .
+    container_name: streamhub_frontend
+    restart: unless-stopped
+    command: python -m streamlit run app.py --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+    environment:
+      API_URL: http://api:8000/api/v1
+      STREAMHUB_MOCK: "0"
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  mysql_data:
